@@ -1,34 +1,44 @@
 package pl.bomba;
 
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.PlayerSkin;
 import org.lwjgl.glfw.GLFW;
 
-public class MenuScreen extends Screen {
-    private static final int W = 260, H = 216, ROW = 28, SX = 107, SW = 133;
-    private static final int[] ACCENTS = {0x0A84FF, 0x30D158, 0xFF453A, 0xFF9F0A, 0xFFD60A, 0xBF5AF2, 0xFF375F, 0xFFFFFF};
-    private static final int[] TEXTS = {0xFFFFFF, 0x000000, 0x0A84FF, 0x30D158, 0xFF453A, 0xFF9F0A, 0xFFD60A, 0xBF5AF2};
-    private static final int[] PANELS = {0x1C1C1E, 0x000000, 0x1E3A5F, 0x1F3D2B, 0x4A1F1F, 0x3B2A5A, 0xF2F2F7, 0xFFFFFF};
-    private static final String[] TABS = {"Ogólne", "Visuals", "Gracze"};
-    private static final String[] GENERAL = {"Panel graczy", "Odległość", "Życie"};
-    private static final String[] VISUAL = {"Akcent", "Tekst", "Tło", "Krycie", "Pozycja"};
-    private static final String[] CORNERS = {"LG", "PG", "LD", "PD"};
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
-    private int tab = 0;
-    private boolean dragging = false;
-    private EditBox box;
+public class MenuScreen extends Screen {
+    private static final int W = 340, H = 288;
+    private static final String[] TABS = {"Gracze", "Wyszukiwarka", "Visuals", "Ustawienia"};
+    private static final String[] SUBS = {"Gracze", "Walka", "HUD"};
+    private static final String[] TOGGLES = {"Tracery", "Tracery wszystkich", "Ramki graczy", "Nametagi", "Mini HP", "Licznik bomby"};
+    private static final int GRAY = 0xFF8E8E93, WHITE = 0xFFFFFFFF, CARD = 0xFF2C2C2E, HOVER = 0xFF3A3A3C;
+
+    private int tab = 0, sub = 0, scroll = 0, dragging = 0;
+    private String result = null;
+    private EditBox filterBox, nickBox;
 
     public MenuScreen() {
-        super(Component.literal("Bomba"));
+        super(Component.literal("BombaMod"));
     }
 
-    private int left() {
+    private int px() {
         return (width - W) / 2;
     }
 
-    private int top() {
+    private int py() {
         return (height - H) / 2;
     }
 
@@ -38,205 +48,375 @@ public class MenuScreen extends Screen {
 
     @Override
     protected void init() {
-        box = new EditBox(font, left() + 16, top() + 66, 150, 18, Component.literal("Nick"));
-        box.setMaxLength(16);
-        box.setHint(Component.literal("Nick gracza"));
-        addWidget(box);
-        updateBox();
+        int x = px(), y = py();
+        filterBox = new EditBox(font, x + 22, y + 131, 296, 10, Component.literal("Szukaj"));
+        filterBox.setBordered(false);
+        filterBox.setMaxLength(16);
+        filterBox.setHint(Component.literal("Szukaj gracza"));
+        filterBox.setResponder(s -> scroll = 0);
+        addWidget(filterBox);
+
+        nickBox = new EditBox(font, x + 22, y + 131, 296, 10, Component.literal("Nick"));
+        nickBox.setBordered(false);
+        nickBox.setMaxLength(16);
+        nickBox.setHint(Component.literal("Wpisz dowolny nick, np. ziomekjanek300"));
+        addWidget(nickBox);
+
+        updateFocus();
     }
 
-    private void updateBox() {
-        box.visible = tab == 2;
-        box.active = tab == 2;
-        if (tab == 2) setFocused(box);
-        else box.setFocused(false);
+    private void updateFocus() {
+        filterBox.visible = tab == 0;
+        nickBox.visible = tab == 1;
+        if (tab == 0) setFocused(filterBox);
+        else if (tab == 1) setFocused(nickBox);
+        else setFocused(null);
     }
 
-    private void addPlayer() {
-        String n = box.getValue().trim();
-        if (n.matches("[A-Za-z0-9_]{1,16}") && Config.players.size() < 6
-                && Config.players.stream().noneMatch(s -> s.equalsIgnoreCase(n))) {
-            Config.players.add(n);
-            Config.save();
-            box.setValue("");
+    // ---------- dane ----------
+
+    private boolean get(int i) {
+        return switch (i) {
+            case 0 -> Config.tracers;
+            case 1 -> Config.tracersAll;
+            case 2 -> Config.boxes;
+            case 3 -> Config.nametags;
+            case 4 -> Config.miniHp;
+            default -> Config.bombCounter;
+        };
+    }
+
+    private void flip(int i) {
+        switch (i) {
+            case 0 -> Config.tracers = !Config.tracers;
+            case 1 -> Config.tracersAll = !Config.tracersAll;
+            case 2 -> Config.boxes = !Config.boxes;
+            case 3 -> Config.nametags = !Config.nametags;
+            case 4 -> Config.miniHp = !Config.miniHp;
+            default -> Config.bombCounter = !Config.bombCounter;
         }
     }
 
-    private void setOpacity(double mx) {
-        double t = Math.max(0, Math.min(1, (mx - (left() + SX)) / SW));
-        Config.opacity = 30 + (int) Math.round(t * 225);
+    private int online() {
+        ClientPacketListener c = Minecraft.getInstance().getConnection();
+        return c == null ? 0 : c.getOnlinePlayers().size();
     }
 
-    private void center(GuiGraphics g, String s, int cx, int y, int color) {
+    private AbstractClientPlayer find(String name) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        for (AbstractClientPlayer p : mc.level.players()) {
+            if (p.getName().getString().equalsIgnoreCase(name)) return p;
+        }
+        return null;
+    }
+
+    private List<AbstractClientPlayer> nearby() {
+        Minecraft mc = Minecraft.getInstance();
+        List<AbstractClientPlayer> out = new ArrayList<>();
+        if (mc.level == null || mc.player == null) return out;
+        String f = filterBox.getValue().trim().toLowerCase();
+        for (AbstractClientPlayer p : mc.level.players()) {
+            if (p == mc.player) continue;
+            if (p.distanceTo(mc.player) > Config.range) continue;
+            if (!mc.player.hasLineOfSight(p)) continue;
+            if (!f.isEmpty() && !p.getName().getString().toLowerCase().contains(f)) continue;
+            out.add(p);
+        }
+        out.sort(Comparator.comparingDouble(p -> p.distanceTo(mc.player)));
+        return out;
+    }
+
+    private PlayerSkin skinFor(String name) {
+        AbstractClientPlayer p = find(name);
+        if (p != null) return p.getSkin();
+        ClientPacketListener c = Minecraft.getInstance().getConnection();
+        PlayerInfo info = c == null ? null : c.getPlayerInfo(name);
+        return info != null ? info.getSkin() : DefaultPlayerSkin.getDefaultSkin();
+    }
+
+    private String statusFor(String name) {
+        AbstractClientPlayer p = find(name);
+        Minecraft mc = Minecraft.getInstance();
+        if (p == null || mc.player == null) return "poza zasięgiem";
+        return (int) p.distanceTo(mc.player) + " m";
+    }
+
+    private boolean isTarget(String name) {
+        return Bomba.bombTarget != null && Bomba.bombTarget.equalsIgnoreCase(name);
+    }
+
+    // ---------- rysowanie: pomocnicze ----------
+
+    private void text(GuiGraphics g, String s, int x, int y, int color) {
+        g.drawString(font, s, x, y, color, false);
+    }
+
+    private void ctext(GuiGraphics g, String s, int cx, int y, int color) {
         g.drawString(font, s, cx - font.width(s) / 2, y, color, false);
     }
 
-    private void swatches(GuiGraphics g, int[] cols, int sel, int sx, int cy) {
-        for (int i = 0; i < cols.length; i++) {
-            int px = sx + i * 17;
-            if (cols[i] == sel) Ui.round(g, px - 2, cy + 5, 18, 18, 5, 0xFF000000);
-            Ui.round(g, px - 1, cy + 6, 16, 16, 4, 0xFFD1D1D6);
-            Ui.round(g, px, cy + 7, 14, 14, 4, 0xFF000000 | cols[i]);
-        }
+    private void rtext(GuiGraphics g, String s, int rx, int y, int color) {
+        g.drawString(font, s, rx - font.width(s), y, color, false);
     }
 
-    private void toggle(GuiGraphics g, boolean on, int x, int cy) {
-        Ui.round(g, x, cy + 6, 32, 16, 8, on ? 0xFF34C759 : 0xFFD1D1D6);
-        Ui.round(g, x + (on ? 18 : 2), cy + 8, 12, 12, 6, 0xFFFFFFFF);
+    private void bold(GuiGraphics g, String s, int x, int y, int color) {
+        g.drawString(font, Component.literal(s).withStyle(ChatFormatting.BOLD), x, y, color, false);
     }
 
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        super.render(g, mouseX, mouseY, delta);
-        int x = left(), y = top();
+    private void big(GuiGraphics g, String s, int x, int y, int color) {
+        g.pose().pushPose();
+        g.pose().translate((float) x, (float) y, 0f);
+        g.pose().scale(1.5f, 1.5f, 1f);
+        g.drawString(font, Component.literal(s).withStyle(ChatFormatting.BOLD), 0, 0, color, false);
+        g.pose().popPose();
+    }
 
-        Ui.round(g, x, y, W, H, 14, 0xF0F2F2F7);
-        center(g, "Bomba", x + W / 2, y + 14, 0xFF000000);
+    private void card(GuiGraphics g, int cx, int cy, int dot, String label, String value, String sub) {
+        Ui.round(g, cx, cy, 98, 46, 10, CARD);
+        Ui.round(g, cx + 8, cy + 8, 5, 5, 2, dot);
+        bold(g, label, cx + 17, cy + 7, dot);
+        big(g, value, cx + 8, cy + 19, WHITE);
+        text(g, font.plainSubstrByWidth(sub, 82), cx + 8, cy + 35, GRAY);
+    }
 
-        // zakładki
-        int tw = (W - 32) / 3;
-        Ui.round(g, x + 16, y + 32, W - 32, 18, 8, 0xFFE3E3E8);
-        for (int i = 0; i < 3; i++) {
-            if (tab == i) Ui.round(g, x + 16 + i * tw + 2, y + 34, tw - 4, 14, 6, 0xFFFFFFFF);
-            center(g, TABS[i], x + 16 + i * tw + tw / 2, y + 37, 0xFF000000);
-        }
+    private void row(GuiGraphics g, int rx, int ry, String name, PlayerSkin skin, String status, boolean selected, int mx, int my) {
+        if (in(mx, my, rx, ry, 312, 24)) Ui.round(g, rx, ry, 312, 24, 8, HOVER);
+        PlayerFaceRenderer.draw(g, skin, rx + 6, ry + 4, 16);
+        text(g, name, rx + 28, ry + 4, WHITE);
+        text(g, status, rx + 28, ry + 14, GRAY);
+        int bx = rx + 252, by = ry + 4;
+        Ui.round(g, bx, by, 52, 16, 8, selected ? 0xFFFF9F0A : 0xFFFF453A);
+        ctext(g, selected ? "ANULUJ" : "BOMBA", bx + 26, by + 4, WHITE);
+    }
 
-        int cardH = tab == 0 ? 3 * ROW : tab == 1 ? 5 * ROW : H - 58 - 10;
-        Ui.round(g, x + 10, y + 58, W - 20, cardH, 10, 0xFFFFFFFF);
+    private void toggle(GuiGraphics g, int cx, int cy, String label, boolean on) {
+        Ui.round(g, cx, cy, 154, 20, 8, CARD);
+        text(g, font.plainSubstrByWidth(label, 104), cx + 8, cy + 6, WHITE);
+        int sx = cx + 118;
+        Ui.round(g, sx, cy + 3, 28, 14, 7, on ? 0xFF34C759 : 0xFF48484A);
+        Ui.round(g, sx + (on ? 15 : 1), cy + 4, 12, 12, 6, WHITE);
+    }
 
-        if (tab == 0) {
-            boolean[] v = {Config.show, Config.distance, Config.health};
-            for (int i = 0; i < 3; i++) {
-                int cy = y + 58 + i * ROW;
-                if (i > 0) g.fill(x + 20, cy, x + W - 10, cy + 1, 0xFFD1D1D6);
-                g.drawString(font, GENERAL[i], x + 20, cy + 10, 0xFF000000, false);
-                toggle(g, v[i], x + W - 52, cy);
-            }
-        } else if (tab == 1) {
-            for (int i = 0; i < 5; i++) {
-                int cy = y + 58 + i * ROW;
-                if (i > 0) g.fill(x + 20, cy, x + W - 10, cy + 1, 0xFFD1D1D6);
-                g.drawString(font, VISUAL[i], x + 20, cy + 10, 0xFF000000, false);
-            }
-            swatches(g, ACCENTS, Config.accent, x + SX, y + 58);
-            swatches(g, TEXTS, Config.text, x + SX, y + 58 + ROW);
-            swatches(g, PANELS, Config.panel, x + SX, y + 58 + 2 * ROW);
-
-            int cy = y + 58 + 3 * ROW;
-            int fw = (int) Math.round((Config.opacity - 30) / 225.0 * SW);
-            Ui.round(g, x + SX, cy + 12, SW, 4, 2, 0xFFD1D1D6);
-            if (fw >= 4) Ui.round(g, x + SX, cy + 12, fw, 4, 2, 0xFF0A84FF);
-            Ui.round(g, x + SX + fw - 7, cy + 7, 14, 14, 7, 0xFFD1D1D6);
-            Ui.round(g, x + SX + fw - 6, cy + 8, 12, 12, 6, 0xFFFFFFFF);
-
-            cy = y + 58 + 4 * ROW;
-            Ui.round(g, x + SX, cy + 5, SW, 18, 8, 0xFFE3E3E8);
-            for (int i = 0; i < 4; i++) {
-                if (Config.corner == i) Ui.round(g, x + SX + i * 33 + 1, cy + 6, 31, 16, 7, 0xFFFFFFFF);
-                center(g, CORNERS[i], x + SX + i * 33 + 16, cy + 10, 0xFF000000);
+    private void slider(GuiGraphics g, int sy, String label, String value, double t, boolean rainbow, int dot) {
+        int x = px();
+        Ui.round(g, x + 14, sy, 312, 26, 8, CARD);
+        text(g, label, x + 22, sy + 5, WHITE);
+        rtext(g, value, x + 318, sy + 5, GRAY);
+        if (dot != 0) Ui.round(g, x + 318 - font.width(value) - 12, sy + 6, 7, 7, 3, dot);
+        int tl = x + 22;
+        if (rainbow) {
+            for (int i = 0; i < 296; i++) {
+                g.fill(tl + i, sy + 17, tl + i + 1, sy + 22, 0xFF000000 | Mth.hsvToRgb(i / 296f, 0.9f, 1f));
             }
         } else {
-            box.render(g, mouseX, mouseY, delta);
-            Ui.round(g, x + 172, y + 66, 72, 18, 8, 0xFF0A84FF);
-            center(g, "Dodaj", x + 172 + 36, y + 71, 0xFFFFFFFF);
-
-            if (Config.players.isEmpty()) {
-                g.drawString(font, "Wpisz nick i kliknij Dodaj.", x + 20, y + 96, 0xFF8E8E93, false);
-            }
-            for (int i = 0; i < Config.players.size(); i++) {
-                int ry = y + 92 + i * 17;
-                if (i > 0) g.fill(x + 20, ry - 2, x + W - 20, ry - 1, 0xFFD1D1D6);
-                g.drawString(font, Config.players.get(i), x + 20, ry + 3, 0xFF000000, false);
-                g.drawString(font, "X", x + W - 32, ry + 3, 0xFFFF453A, false);
-            }
+            Ui.round(g, tl, sy + 17, 296, 5, 2, 0xFF48484A);
+            int fw = (int) (t * 296);
+            if (fw >= 4) Ui.round(g, tl, sy + 17, fw, 5, 2, 0xFF0A84FF);
         }
+        int kx = tl + (int) (t * 296);
+        Ui.round(g, kx - 5, sy + 14, 11, 11, 5, GRAY);
+        Ui.round(g, kx - 4, sy + 15, 9, 9, 4, WHITE);
+    }
+
+    private void stepper(GuiGraphics g, int x, int ry, String value) {
+        Ui.round(g, x + 208, ry + 4, 18, 18, 9, 0xFF48484A);
+        ctext(g, "-", x + 217, ry + 9, WHITE);
+        ctext(g, value, x + 262, ry + 9, GRAY);
+        Ui.round(g, x + 298, ry + 4, 18, 18, 9, 0xFF48484A);
+        ctext(g, "+", x + 307, ry + 9, WHITE);
+    }
+
+    // ---------- render ----------
+
+    @Override
+    public void render(GuiGraphics g, int mx, int my, float delta) {
+        super.render(g, mx, my, delta);
+        Minecraft mc = Minecraft.getInstance();
+        int x = px(), y = py();
+
+        Ui.round(g, x, y, W, H, 16, 0xF01C1C1E);
+
+        // nagłówek
+        Ui.round(g, x + 14, y + 10, 26, 26, 8, 0xFFFF9F0A);
+        Ui.round(g, x + 19, y + 18, 14, 14, 7, WHITE);
+        g.fill(x + 28, y + 14, x + 31, y + 19, WHITE);
+        bold(g, "BombaMod", x + 48, y + 12, WHITE);
+        text(g, "Panel graczy", x + 48, y + 24, GRAY);
+        Ui.round(g, x + W - 36, y + 12, 22, 22, 11, 0xFF3A3A3C);
+        ctext(g, "×", x + W - 25, y + 19, WHITE);
+
+        // kafelki
+        card(g, x + 14, y + 44, 0xFF0A84FF, "ONLINE", String.valueOf(online()), "graczy");
+        if (Bomba.bombTarget == null) {
+            card(g, x + 121, y + 44, 0xFFFF9F0A, "BOMBA", "—", "Wybierz cel");
+        } else {
+            card(g, x + 121, y + 44, 0xFFFF9F0A, "BOMBA", Bomba.bombLeft() + "s", Bomba.bombTarget);
+        }
+        card(g, x + 228, y + 44, 0xFF30D158, "ZASIĘG", String.valueOf(Config.range), "bloków • linia wzroku");
+
+        // zakładki
+        int tw = 78;
+        Ui.round(g, x + 14, y + 98, 312, 20, 10, CARD);
+        for (int i = 0; i < 4; i++) {
+            if (tab == i) Ui.round(g, x + 14 + i * tw + 2, y + 100, tw - 4, 16, 8, 0xFF636366);
+            ctext(g, TABS[i], x + 14 + i * tw + tw / 2, y + 104, tab == i ? WHITE : GRAY);
+        }
+
+        if (tab == 0) renderPlayers(g, mx, my, delta, mc, x, y);
+        else if (tab == 1) renderSearch(g, mx, my, delta, x, y);
+        else if (tab == 2) renderVisuals(g, mx, my, x, y);
+        else renderSettings(g, x, y);
+    }
+
+    private void renderPlayers(GuiGraphics g, int mx, int my, float delta, Minecraft mc, int x, int y) {
+        Ui.round(g, x + 14, y + 126, 312, 18, 9, CARD);
+        filterBox.render(g, mx, my, delta);
+
+        List<AbstractClientPlayer> list = nearby();
+        int max = Math.max(0, list.size() - 5);
+        scroll = Mth.clamp(scroll, 0, max);
+        int ly = y + 150;
+
+        if (list.isEmpty()) {
+            ctext(g, "Brak graczy w zasięgu i linii wzroku", x + W / 2, ly + 50, GRAY);
+        }
+        for (int i = 0; i < 5 && scroll + i < list.size(); i++) {
+            AbstractClientPlayer p = list.get(scroll + i);
+            String name = p.getName().getString();
+            row(g, x + 14, ly + i * 24, name, p.getSkin(), (int) p.distanceTo(mc.player) + " m • w zasięgu", isTarget(name), mx, my);
+        }
+        if (list.size() > 5) {
+            int th = Math.max(12, 120 * 5 / list.size());
+            int ty = ly + (120 - th) * scroll / max;
+            Ui.round(g, x + W - 9, ty, 3, th, 1, 0xFF636366);
+        }
+    }
+
+    private void renderSearch(GuiGraphics g, int mx, int my, float delta, int x, int y) {
+        Ui.round(g, x + 14, y + 126, 312, 18, 9, CARD);
+        nickBox.render(g, mx, my, delta);
+        Ui.round(g, x + 14, y + 150, 312, 60, 10, CARD);
+        if (result == null) {
+            ctext(g, "Wpisz nick i naciśnij Enter.", x + W / 2, y + 176, GRAY);
+        } else {
+            row(g, x + 14, y + 168, result, skinFor(result), statusFor(result), isTarget(result), mx, my);
+        }
+    }
+
+    private void renderVisuals(GuiGraphics g, int mx, int my, int x, int y) {
+        for (int i = 0; i < 3; i++) {
+            Ui.round(g, x + 14 + i * 106, y + 126, 100, 18, 9, sub == i ? 0xFF0A84FF : CARD);
+            ctext(g, SUBS[i], x + 14 + i * 106 + 50, y + 131, sub == i ? WHITE : GRAY);
+        }
+        if (sub == 0) {
+            for (int i = 0; i < 6; i++) {
+                toggle(g, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 23, TOGGLES[i], get(i));
+            }
+            slider(g, y + 221, "Kolor tracerów", Config.hue + "°", Config.hue / 360.0, true,
+                    0xFF000000 | Mth.hsvToRgb(Config.hue / 360f, 0.9f, 1f));
+            slider(g, y + 250, "Grubość tracerów", (Config.thickness / 10) + "." + (Config.thickness % 10) + " px",
+                    (Config.thickness - 10) / 30.0, false, 0);
+        } else if (sub == 1) {
+            ctext(g, "Opcje walki — wkrótce.", x + W / 2, y + 190, GRAY);
+        } else {
+            toggle(g, x + 14, y + 150, "Licznik bomby", Config.bombCounter);
+            Ui.round(g, x + 14, y + 176, 312, 20, 8, CARD);
+            text(g, "Pozycje elementów HUD", x + 22, y + 182, WHITE);
+            Ui.round(g, x + 266, y + 178, 52, 16, 8, 0xFF0A84FF);
+            ctext(g, "Edytuj", x + 292, y + 182, WHITE);
+        }
+    }
+
+    private void renderSettings(GuiGraphics g, int x, int y) {
+        Ui.round(g, x + 14, y + 126, 312, 104, 10, CARD);
+        String[] lbl = {"Skrót otwierający panel", "Zasięg wykrywania", "Licznik bomby", "Pozycje elementów HUD"};
+        for (int i = 0; i < 4; i++) {
+            int ry = y + 126 + i * 26;
+            if (i > 0) g.fill(x + 24, ry, x + 316, ry + 1, HOVER);
+            text(g, lbl[i], x + 24, ry + 9, WHITE);
+        }
+        String key = Bomba.OPEN.getTranslatedKeyMessage().getString();
+        Ui.round(g, x + 282, y + 130, 34, 18, 6, 0xFF48484A);
+        ctext(g, key, x + 299, y + 135, WHITE);
+
+        stepper(g, x, y + 152, Config.range + " bloków");
+        stepper(g, x, y + 178, Config.bombSeconds + " sekund");
+
+        Ui.round(g, x + 260, y + 208, 56, 18, 9, 0xFF0A84FF);
+        ctext(g, "Edytuj", x + 288, y + 213, WHITE);
+
+        text(g, "Panel: gracze tylko w linii wzroku", x + 16, y + 238, GRAY);
+        text(g, "Klawisz zmienisz w Opcje → Sterowanie", x + 16, y + 250, GRAY);
+    }
+
+    // ---------- myszka i klawiatura ----------
+
+    private void drag(double mx) {
+        double t = Mth.clamp((mx - (px() + 22)) / 296.0, 0.0, 1.0);
+        if (dragging == 1) Config.hue = (int) Math.round(t * 360);
+        else if (dragging == 2) Config.thickness = 10 + (int) Math.round(t * 30);
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (button == 0) {
-            int x = left(), y = top();
-            int tw = (W - 32) / 3;
+        if (button != 0) return super.mouseClicked(mx, my, button);
+        int x = px(), y = py();
+        Minecraft mc = Minecraft.getInstance();
 
-            if (in(mx, my, x + 16, y + 32, W - 32, 18)) {
-                tab = Math.max(0, Math.min(2, (int) ((mx - x - 16) / tw)));
-                updateBox();
-                return true;
-            }
+        if (in(mx, my, x + W - 36, y + 12, 22, 22)) {
+            onClose();
+            return true;
+        }
 
-            if (tab == 0 && in(mx, my, x + 10, y + 58, W - 20, 3 * ROW)) {
-                int row = (int) ((my - (y + 58)) / ROW);
-                if (row == 0) Config.show = !Config.show;
-                else if (row == 1) Config.distance = !Config.distance;
-                else Config.health = !Config.health;
-                Config.save();
-                return true;
-            }
+        if (in(mx, my, x + 14, y + 98, 312, 20)) {
+            tab = Mth.clamp((int) ((mx - x - 14) / 78), 0, 3);
+            scroll = 0;
+            updateFocus();
+            return true;
+        }
 
-            if (tab == 1 && in(mx, my, x + 10, y + 58, W - 20, 5 * ROW)) {
-                int row = (int) ((my - (y + 58)) / ROW);
-                int col = (int) Math.floor((mx - (x + SX) + 1) / 17.0);
-                boolean onSwatches = mx >= x + SX - 1 && col >= 0 && col < 8;
-                if (row == 0 && onSwatches) Config.accent = ACCENTS[col];
-                else if (row == 1 && onSwatches) Config.text = TEXTS[col];
-                else if (row == 2 && onSwatches) Config.panel = PANELS[col];
-                else if (row == 3 && mx >= x + SX - 8) {
-                    dragging = true;
-                    setOpacity(mx);
-                } else if (row == 4 && mx >= x + SX && mx < x + SX + SW) {
-                    Config.corner = Math.max(0, Math.min(3, (int) ((mx - (x + SX)) / 33)));
-                }
-                Config.save();
-                return true;
-            }
-
-            if (tab == 2) {
-                if (in(mx, my, x + 172, y + 66, 72, 18)) {
-                    addPlayer();
+        if (tab == 0) {
+            List<AbstractClientPlayer> list = nearby();
+            for (int i = 0; i < 5 && scroll + i < list.size(); i++) {
+                int ry = y + 150 + i * 24;
+                if (in(mx, my, x + 266, ry + 4, 52, 16)) {
+                    Bomba.setBomb(list.get(scroll + i).getName().getString());
                     return true;
                 }
-                for (int i = 0; i < Config.players.size(); i++) {
-                    int ry = y + 92 + i * 17;
-                    if (in(mx, my, x + W - 36, ry, 20, 15)) {
-                        Config.players.remove(i);
+            }
+        } else if (tab == 1) {
+            if (result != null && in(mx, my, x + 266, y + 172, 52, 16)) {
+                Bomba.setBomb(result);
+                return true;
+            }
+        } else if (tab == 2) {
+            if (in(mx, my, x + 14, y + 126, 312, 18)) {
+                sub = Mth.clamp((int) ((mx - x - 14) / 106), 0, 2);
+                return true;
+            }
+            if (sub == 0) {
+                for (int i = 0; i < 6; i++) {
+                    if (in(mx, my, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 23, 154, 20)) {
+                        flip(i);
                         Config.save();
                         return true;
                     }
                 }
-            }
-        }
-        return super.mouseClicked(mx, my, button);
-    }
-
-    @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (dragging && tab == 1) {
-            setOpacity(mx);
-            return true;
-        }
-        return super.mouseDragged(mx, my, button, dx, dy);
-    }
-
-    @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        if (dragging) {
-            dragging = false;
-            Config.save();
-        }
-        return super.mouseReleased(mx, my, button);
-    }
-
-    @Override
-    public boolean keyPressed(int key, int scan, int mods) {
-        if (tab == 2 && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
-            addPlayer();
-            return true;
-        }
-        return super.keyPressed(key, scan, mods);
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
-}
+                if (in(mx, my, x + 14, y + 221, 312, 26)) {
+                    dragging = 1;
+                    drag(mx);
+                    return true;
+                }
+                if (in(mx, my, x + 14, y + 250, 312, 26)) {
+                    dragging = 2;
+                    drag(mx);
+                    return true;
+                }
+            } else if (sub == 2) {
+                if (in(mx, my, x + 14, y + 150, 154, 20)) {
+                    flip(5);
+                    Config.save();
+                    return true;
+                }
+                if (in(mx, my, x + 266, y + 178, 52, 16))
