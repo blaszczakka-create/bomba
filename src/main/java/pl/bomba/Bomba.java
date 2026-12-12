@@ -126,4 +126,62 @@ public class Bomba implements ClientModInitializer {
     private static void drawLine(PoseStack pose, MultiBufferSource buffers, double sx, double sy, double sz, double ex, double ey, double ez, int color) {
         var buf = buffers.getBuffer(RenderType.lines());
         Matrix4f mat = pose.last().pose();
-        float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) &
+        float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) & 0xFF) / 255f, b = (color & 0xFF) / 255f;
+        buf.addVertex(mat, (float) sx, (float) sy, (float) sz).setColor(r, g, b, a).setNormal(0, 1, 0);
+        buf.addVertex(mat, (float) ex, (float) ey, (float) ez).setColor(r, g, b, a).setNormal(0, 1, 0);
+    }
+
+    private static void drawBox(PoseStack pose, MultiBufferSource buffers, double x1, double y1, double z1, double x2, double y2, double z2, int color) {
+        var buf = buffers.getBuffer(RenderType.lines());
+        Matrix4f mat = pose.last().pose();
+        float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) & 0xFF) / 255f, b = (color & 0xFF) / 255f;
+        double[][] edges = {
+                {x1, y1, z1, x2, y1, z1}, {x2, y1, z1, x2, y1, z2}, {x2, y1, z2, x1, y1, z2}, {x1, y1, z2, x1, y1, z1},
+                {x1, y2, z1, x2, y2, z1}, {x2, y2, z1, x2, y2, z2}, {x2, y2, z2, x1, y2, z2}, {x1, y2, z2, x1, y2, z1},
+                {x1, y1, z1, x1, y2, z1}, {x2, y1, z1, x2, y2, z1}, {x2, y1, z2, x2, y2, z2}, {x1, y1, z2, x1, y2, z2}
+        };
+        for (double[] e : edges) {
+            buf.addVertex(mat, (float) e[0], (float) e[1], (float) e[2]).setColor(r, g, b, a).setNormal(0, 1, 0);
+            buf.addVertex(mat, (float) e[3], (float) e[4], (float) e[5]).setColor(r, g, b, a).setNormal(0, 1, 0);
+        }
+    }
+
+    private static void drawLabel(Minecraft mc, AbstractClientPlayer p, double x, double y, double z) {
+        StringBuilder line = new StringBuilder();
+        if (Config.nametags) {
+            line.append(p.getName().getString());
+            ItemStack main = p.getMainHandItem();
+            if (!main.isEmpty()) line.append(" §7[§f").append(main.getHoverName().getString()).append("§7]");
+        }
+        if (Config.miniHp) {
+            if (!line.isEmpty()) line.append("  ");
+            line.append("§c").append((int) Math.ceil(p.getHealth())).append("♥");
+        }
+        if (Config.nametags) {
+            StringBuilder armor = new StringBuilder();
+            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+                ItemStack it = p.getItemBySlot(slot);
+                if (!it.isEmpty()) armor.append(it.getHoverName().getString().charAt(0));
+            }
+            if (!armor.isEmpty()) {
+                if (!line.isEmpty()) line.append("  ");
+                line.append("§8[§7").append(armor).append("§8]");
+            }
+        }
+        if (line.isEmpty()) return;
+
+        Component text = Component.literal(line.toString());
+        PoseStack lp = new PoseStack();
+        lp.pushPose();
+        lp.translate(x, y, z);
+        lp.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+        lp.scale(-0.025f, -0.025f, 0.025f);
+        Matrix4f mat = lp.last().pose();
+        int w = mc.font.width(text);
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        mc.font.drawInBatch(text, -w / 2f, 0, 0xFFFFFFFF, false, mat, buffers,
+                net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0x60000000, 0xF000F0);
+        buffers.endBatch();
+        lp.popPose();
+    }
+}
