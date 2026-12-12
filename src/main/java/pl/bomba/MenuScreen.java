@@ -419,4 +419,81 @@ public class MenuScreen extends Screen {
                     Config.save();
                     return true;
                 }
-                if (in(mx, my, x + 266, y + 178, 52, 16))
+                if (in(mx, my, x + 266, y + 178, 52, 16)) {
+                    mc.setScreen(new HudEditScreen());
+                    return true;
+                }
+            }
+        } else {
+            int r1 = y + 152, r2 = y + 178;
+            if (in(mx, my, x + 208, r1 + 4, 18, 18)) {
+                Config.range = Math.max(16, Config.range - 8);
+                Config.save();
+                return true;
+            }
+            if (in(mx, my, x + 298, r1 + 4, 18, 18)) {
+                Config.range = Math.min(128, Config.range + 8);
+                Config.save();
+                return true;
+            }
+            if (in(mx, my, x + 208, r2 + 4, 18, 18)) {
+                Config.bombSeconds = Math.max(10, Config.bombSeconds - 5);
+                Config.save();
+                return true;
+            }
+            if (in(mx, my, x + 298, r2 + 4, 18, 18)) {
+                Config.bombSeconds = Math.min(300, Config.bombSeconds + 5);
+                Config.save();
+                return true;
+            }
+            if (in(mx, my, x + 260, y + 208, 56, 18)) {
+                mc.setScreen(new HudEditScreen());
+                return true;
+            }
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (dragging != 0) {
+            drag(mx);
+            return true;
+        }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (dragging != 0) {
+            dragging = 0;
+            Config.save();
+            return true;
+        }
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+        if (tab == 0) {
+            scroll -= (int) Math.signum(sy);
+            return true;
+        }
+        return super.mouseScrolled(mx, my, sx, sy);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (tab == 1 && (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER)) {
+            String n = nickBox.getValue().trim();
+            if (n.matches("[A-Za-z0-9_]{3,16}")) result = n;
+            return true;
+        }
+        return super.keyPressed(key, scan, mods);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
