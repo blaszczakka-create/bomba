@@ -115,7 +115,7 @@ public class Bomba implements ClientModInitializer {
             float h = p.getBbHeight();
 
             if (Config.tracers && (Config.tracersAll || dist <= Config.range)) {
-                drawLine(pose, buffers, 0, 0, ex, ey + h * 0.5, ez, color);
+                               drawLine(pose, buffers, 0, -mc.player.getEyeHeight(), 0, ex, ey + h * 0.5, ez, color);
             }
             if (Config.boxes) drawBox(pose, buffers, ex - 0.3, ey, ez - 0.3, ex + 0.3, ey + h, ez + 0.3, color);
             if (Config.nametags || Config.miniHp) drawLabel(mc, p, ex, ey + h + 0.3, ez);
@@ -123,12 +123,13 @@ public class Bomba implements ClientModInitializer {
         buffers.endBatch();
     }
 
-    private static void drawLine(PoseStack pose, MultiBufferSource buffers, double sx, double sy, double ex, double ey, double ez, int color) {
+    private static void drawLine(PoseStack pose, MultiBufferSource buffers, double sx, double sy, double sz, double ex, double ey, double ez, int color) {
         var buf = buffers.getBuffer(RenderType.lines());
         Matrix4f mat = pose.last().pose();
         float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) & 0xFF) / 255f, b = (color & 0xFF) / 255f;
-        buf.addVertex(mat, (float) sx, (float) sy, 0).setColor(r, g, b, a).setNormal(0, 1, 0);
+        buf.addVertex(mat, (float) sx, (float) sy, (float) sz).setColor(r, g, b, a).setNormal(0, 1, 0);
         buf.addVertex(mat, (float) ex, (float) ey, (float) ez).setColor(r, g, b, a).setNormal(0, 1, 0);
+    }
     }
 
     private static void drawBox(PoseStack pose, MultiBufferSource buffers, double x1, double y1, double z1, double x2, double y2, double z2, int color) {
