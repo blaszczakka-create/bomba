@@ -11,80 +11,71 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.AbstractClientPlayer;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.List;
-
 public class Bomba implements ClientModInitializer {
+    public static KeyMapping OPEN;
+    public static String bombTarget = null;
+    public static long bombEnd = 0;
+    public static final int HUD_W = 160, HUD_H = 34;
+
     @Override
     public void onInitializeClient() {
         Config.load();
-        KeyMapping open = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "Bomba menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "key.categories.misc"));
+        OPEN = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "Bomba menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.misc"));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            while (open.consumeClick()) mc.setScreen(new MenuScreen());
+            while (OPEN.consumeClick()) {
+                if (mc.screen == null && mc.level != null) mc.setScreen(new MenuScreen());
+            }
+            if (bombTarget != null && System.currentTimeMillis() > bombEnd + 3000) bombTarget = null;
         });
 
-        HudRenderCallback.EVENT.register((g, delta) -> drawList(g));
+        HudRenderCallback.EVENT.register((g, delta) -> drawBombHud(g, false));
     }
 
-    private static void drawList(GuiGraphics g) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!Config.show || mc.level == null || mc.player == null) return;
-
-        List<String> names = Config.players;
-        int rows = Math.max(1, names.size());
-        String[] label = new String[rows];
-        String[] info = new String[rows];
-        boolean[] here = new boolean[rows];
-
-        if (names.isEmpty()) {
-            label[0] = "Dodaj graczy w menu";
-            info[0] = "";
+    public static void setBomb(String name) {
+        if (bombTarget != null && bombTarget.equalsIgnoreCase(name)) {
+            bombTarget = null;
+        } else {
+            bombTarget = name;
+            bombEnd = System.currentTimeMillis() + Config.bombSeconds * 1000L;
         }
-        for (int i = 0; i < names.size(); i++) {
-            label[i] = names.get(i);
-            AbstractClientPlayer found = null;
+    }
+
+    public static int bombLeft() {
+        if (bombTarget == null) return 0;
+        return Math.max(0, (int) Math.ceil((bombEnd - System.currentTimeMillis()) / 1000.0));
+    }
+
+    public static void drawBombHud(GuiGraphics g, boolean preview) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!preview) {
+            if (!Config.bombCounter || bombTarget == null || mc.level == null || mc.player == null) return;
+            if (mc.screen instanceof MenuScreen || mc.screen instanceof HudEditScreen) return;
+        }
+
+        String name = preview ? "NickGracza" : bombTarget;
+        int left = preview ? Config.bombSeconds : bombLeft();
+        String info = preview ? "12 m" : "nie widać";
+        if (!preview) {
             for (AbstractClientPlayer p : mc.level.players()) {
-                if (p.getName().getString().equalsIgnoreCase(names.get(i))) {
-                    found = p;
+                if (p.getName().getString().equalsIgnoreCase(name)) {
+                    info = (int) p.distanceTo(mc.player) + " m";
                     break;
                 }
             }
-            if (found == null) {
-                info[i] = "poza zasięgiem";
-            } else {
-                here[i] = true;
-                String s = "";
-                if (Config.health) s += (int) Math.ceil(found.getHealth()) + " HP  ";
-                if (Config.distance) s += (int) found.distanceTo(mc.player) + "m";
-                s = s.trim();
-                info[i] = s.isEmpty() ? "w zasięgu" : s;
-            }
         }
-
-        int w = 110;
-        for (int i = 0; i < rows; i++) {
-            int rw = mc.font.width(label[i]) + (info[i].isEmpty() ? 0 : 14 + mc.font.width(info[i])) + 16;
-            w = Math.max(w, rw);
-        }
-        int h = 22 + rows * 14 + 6;
 
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
-        int x = (Config.corner == 0 || Config.corner == 2) ? 8 : sw - w - 8;
-        int y = (Config.corner == 0 || Config.corner == 1) ? 8 : sh - h - 8;
+        int x = Math.max(0, Math.min(sw - HUD_W, Config.hudX));
+        int y = Math.max(0, Math.min(sh - HUD_H, Config.hudY));
 
-        Ui.round(g, x, y, w, h, 8, (Config.opacity << 24) | Config.panel);
-        g.drawString(mc.font, "Gracze", x + 8, y + 7, 0xFF000000 | Config.accent, false);
-
-        int ty = y + 22;
-        for (int i = 0; i < rows; i++) {
-            g.drawString(mc.font, label[i], x + 8, ty, 0xFF000000 | Config.text, false);
-            if (!info[i].isEmpty()) {
-                int color = here[i] ? (0xFF000000 | Config.accent) : 0xFF8E8E93;
-                g.drawString(mc.font, info[i], x + w - 8 - mc.font.width(info[i]), ty, color, false);
-            }
-            ty += 14;
-        }
+        Ui.round(g, x, y, HUD_W, HUD_H, 8, 0xD01C1C1E);
+        g.drawString(mc.font, "BOMBA", x + 8, y + 6, 0xFFFF9F0A, false);
+        String t = left + "s";
+        g.drawString(mc.font, t, x + HUD_W - 8 - mc.font.width(t), y + 6, left <= 10 ? 0xFFFF453A : 0xFFFFFFFF, false);
+        g.drawString(mc.font, name, x + 8, y + 19, 0xFFFFFFFF, false);
+        g.drawString(mc.font, info, x + HUD_W - 8 - mc.font.width(info), y + 19, 0xFF8E8E93, false);
     }
 }
