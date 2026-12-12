@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "bomba",
+  "version": "1.0.0",
+  "name": "Bomba",
+  "environment": "client",
+  "entrypoints": { "client": ["pl.bomba.Bomba"] },
+  "depends": { "minecraft": "1.21.4", "fabricloader": ">=0.19", "fabric-api": "*", "java": ">=21" }
+}
