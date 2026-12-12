@@ -6,35 +6,45 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Properties;
 
 public final class Config {
-    public static boolean show = true, distance = true, health = true;
-    public static int accent = 0x0A84FF, text = 0xFFFFFF, panel = 0x1C1C1E, opacity = 208, corner = 0;
-    public static final List<String> players = new ArrayList<>();
+    public static boolean tracers = false, tracersAll = false, boxes = false, nametags = false, miniHp = false;
+    public static boolean bombCounter = true;
+    public static int hue = 183, thickness = 16, range = 48, bombSeconds = 60, hudX = 8, hudY = 8;
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("bomba.properties");
+    }
+
+    private static int num(Properties p, String k, int def, int min, int max) {
+        try {
+            return Math.max(min, Math.min(max, Integer.parseInt(p.getProperty(k, "" + def))));
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private static boolean bool(Properties p, String k, boolean def) {
+        return Boolean.parseBoolean(p.getProperty(k, "" + def));
     }
 
     public static void load() {
         try (Reader r = Files.newBufferedReader(file())) {
             Properties p = new Properties();
             p.load(r);
-            show = Boolean.parseBoolean(p.getProperty("show", "true"));
-            distance = Boolean.parseBoolean(p.getProperty("distance", "true"));
-            health = Boolean.parseBoolean(p.getProperty("health", "true"));
-            accent = Integer.parseInt(p.getProperty("accent", "" + accent));
-            text = Integer.parseInt(p.getProperty("text", "" + text));
-            panel = Integer.parseInt(p.getProperty("panel", "" + panel));
-            opacity = Math.max(30, Math.min(255, Integer.parseInt(p.getProperty("opacity", "" + opacity))));
-            corner = Math.max(0, Math.min(3, Integer.parseInt(p.getProperty("corner", "" + corner))));
-            players.clear();
-            for (String n : p.getProperty("players", "").split(",")) {
-                if (!n.isBlank() && players.size() < 6) players.add(n.trim());
-            }
+            tracers = bool(p, "tracers", false);
+            tracersAll = bool(p, "tracersAll", false);
+            boxes = bool(p, "boxes", false);
+            nametags = bool(p, "nametags", false);
+            miniHp = bool(p, "miniHp", false);
+            bombCounter = bool(p, "bombCounter", true);
+            hue = num(p, "hue", 183, 0, 360);
+            thickness = num(p, "thickness", 16, 10, 40);
+            range = num(p, "range", 48, 16, 128);
+            bombSeconds = num(p, "bombSeconds", 60, 10, 300);
+            hudX = num(p, "hudX", 8, 0, 5000);
+            hudY = num(p, "hudY", 8, 0, 5000);
         } catch (Exception ignored) {
         }
     }
@@ -42,15 +52,18 @@ public final class Config {
     public static void save() {
         try (Writer w = Files.newBufferedWriter(file())) {
             Properties p = new Properties();
-            p.setProperty("show", "" + show);
-            p.setProperty("distance", "" + distance);
-            p.setProperty("health", "" + health);
-            p.setProperty("accent", "" + accent);
-            p.setProperty("text", "" + text);
-            p.setProperty("panel", "" + panel);
-            p.setProperty("opacity", "" + opacity);
-            p.setProperty("corner", "" + corner);
-            p.setProperty("players", String.join(",", players));
+            p.setProperty("tracers", "" + tracers);
+            p.setProperty("tracersAll", "" + tracersAll);
+            p.setProperty("boxes", "" + boxes);
+            p.setProperty("nametags", "" + nametags);
+            p.setProperty("miniHp", "" + miniHp);
+            p.setProperty("bombCounter", "" + bombCounter);
+            p.setProperty("hue", "" + hue);
+            p.setProperty("thickness", "" + thickness);
+            p.setProperty("range", "" + range);
+            p.setProperty("bombSeconds", "" + bombSeconds);
+            p.setProperty("hudX", "" + hudX);
+            p.setProperty("hudY", "" + hudY);
             p.store(w, "Bomba");
         } catch (Exception ignored) {
         }
