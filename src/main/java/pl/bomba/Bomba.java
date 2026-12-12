@@ -108,9 +108,9 @@ public class Bomba implements ClientModInitializer {
             double dist = p.distanceTo(mc.player);
             if (!targeted && dist > Config.range) continue;
 
-            double ex = Mth.lerp(ctx.tickDelta(), p.xOld, p.getX()) - cam.x;
-            double ey = Mth.lerp(ctx.tickDelta(), p.yOld, p.getY()) - cam.y;
-            double ez = Mth.lerp(ctx.tickDelta(), p.zOld, p.getZ()) - cam.z;
+            double ex = p.getX() - cam.x;
+            double ey = p.getY() - cam.y;
+            double ez = p.getZ() - cam.z;
             float h = p.getBbHeight();
 
             if (Config.tracers && (Config.tracersAll || dist <= Config.range)) {
