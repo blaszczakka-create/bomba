@@ -1,14 +1,24 @@
 package pl.bomba;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 public class Bomba implements ClientModInitializer {
@@ -31,6 +41,7 @@ public class Bomba implements ClientModInitializer {
         });
 
         HudRenderCallback.EVENT.register((g, delta) -> drawBombHud(g, false));
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(Bomba::renderWorld);
     }
 
     public static void setBomb(String name) {
@@ -77,5 +88,99 @@ public class Bomba implements ClientModInitializer {
         g.drawString(mc.font, t, x + HUD_W - 8 - mc.font.width(t), y + 6, left <= 10 ? 0xFFFF453A : 0xFFFFFFFF, false);
         g.drawString(mc.font, name, x + 8, y + 19, 0xFFFFFFFF, false);
         g.drawString(mc.font, info, x + HUD_W - 8 - mc.font.width(info), y + 19, 0xFF8E8E93, false);
+    }
+
+    // ---------- rysowanie w świecie ----------
+
+    private static void renderWorld(WorldRenderEvents.AfterTranslucent ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        if (!Config.tracers && !Config.boxes && !Config.nametags && !Config.miniHp) return;
+
+        Vec3 cam = ctx.camera().getPosition();
+        PoseStack pose = ctx.matrixStack();
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        int color = 0xFF000000 | Mth.hsvToRgb(Config.hue / 360f, 0.9f, 1f);
+
+        for (AbstractClientPlayer p : mc.level.players()) {
+            if (p == mc.player) continue;
+            boolean targeted = Config.tracersAll || p.getName().getString().equalsIgnoreCase(bombTarget);
+            double dist = p.distanceTo(mc.player);
+            if (!targeted && dist > Config.range) continue;
+
+            double ex = Mth.lerp(ctx.tickDelta(), p.xOld, p.getX()) - cam.x;
+            double ey = Mth.lerp(ctx.tickDelta(), p.yOld, p.getY()) - cam.y;
+            double ez = Mth.lerp(ctx.tickDelta(), p.zOld, p.getZ()) - cam.z;
+            float h = p.getBbHeight();
+
+            if (Config.tracers && (Config.tracersAll || dist <= Config.range)) {
+                drawLine(pose, buffers, 0, 0, ex, ey + h * 0.5, ez, color);
+            }
+            if (Config.boxes) drawBox(pose, buffers, ex - 0.3, ey, ez - 0.3, ex + 0.3, ey + h, ez + 0.3, color);
+            if (Config.nametags || Config.miniHp) drawLabel(mc, p, ex, ey + h + 0.3, ez);
+        }
+        buffers.endBatch();
+    }
+
+    private static void drawLine(PoseStack pose, MultiBufferSource buffers, double sx, double sy, double ex, double ey, double ez, int color) {
+        var buf = buffers.getBuffer(RenderType.lines());
+        Matrix4f mat = pose.last().pose();
+        float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) & 0xFF) / 255f, b = (color & 0xFF) / 255f;
+        buf.addVertex(mat, (float) sx, (float) sy, 0).setColor(r, g, b, a).setNormal(0, 1, 0);
+        buf.addVertex(mat, (float) ex, (float) ey, (float) ez).setColor(r, g, b, a).setNormal(0, 1, 0);
+    }
+
+    private static void drawBox(PoseStack pose, MultiBufferSource buffers, double x1, double y1, double z1, double x2, double y2, double z2, int color) {
+        var buf = buffers.getBuffer(RenderType.lines());
+        Matrix4f mat = pose.last().pose();
+        float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) & 0xFF) / 255f, b = (color & 0xFF) / 255f;
+        double[][] edges = {
+                {x1, y1, z1, x2, y1, z1}, {x2, y1, z1, x2, y1, z2}, {x2, y1, z2, x1, y1, z2}, {x1, y1, z2, x1, y1, z1},
+                {x1, y2, z1, x2, y2, z1}, {x2, y2, z1, x2, y2, z2}, {x2, y2, z2, x1, y2, z2}, {x1, y2, z2, x1, y2, z1},
+                {x1, y1, z1, x1, y2, z1}, {x2, y1, z1, x2, y2, z1}, {x2, y1, z2, x2, y2, z2}, {x1, y1, z2, x1, y2, z2}
+        };
+        for (double[] e : edges) {
+            buf.addVertex(mat, (float) e[0], (float) e[1], (float) e[2]).setColor(r, g, b, a).setNormal(0, 1, 0);
+            buf.addVertex(mat, (float) e[3], (float) e[4], (float) e[5]).setColor(r, g, b, a).setNormal(0, 1, 0);
+        }
+    }
+
+    private static void drawLabel(Minecraft mc, AbstractClientPlayer p, double x, double y, double z) {
+        StringBuilder line = new StringBuilder();
+        if (Config.nametags) {
+            line.append(p.getName().getString());
+            ItemStack main = p.getMainHandItem();
+            if (!main.isEmpty()) line.append(" §7[§f").append(main.getHoverName().getString()).append("§7]");
+        }
+        if (Config.miniHp) {
+            if (!line.isEmpty()) line.append("  ");
+            line.append("§c").append((int) Math.ceil(p.getHealth())).append("♥");
+        }
+        if (Config.nametags) {
+            StringBuilder armor = new StringBuilder();
+            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+                ItemStack it = p.getItemBySlot(slot);
+                if (!it.isEmpty()) armor.append(it.getHoverName().getString().charAt(0));
+            }
+            if (!armor.isEmpty()) {
+                if (!line.isEmpty()) line.append("  ");
+                line.append("§8[§7").append(armor).append("§8]");
+            }
+        }
+        if (line.isEmpty()) return;
+
+        Component text = Component.literal(line.toString());
+        PoseStack lp = new PoseStack();
+        lp.pushPose();
+        lp.translate(x, y, z);
+        lp.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+        lp.scale(-0.025f, -0.025f, 0.025f);
+        Matrix4f mat = lp.last().pose();
+        int w = mc.font.width(text);
+        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        mc.font.drawInBatch(text, -w / 2f, 0, 0xFFFFFFFF, false, mat, buffers,
+                net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0x60000000, 0xF000F0);
+        buffers.endBatch();
+        lp.popPose();
     }
 }
