@@ -13,6 +13,9 @@ public final class Config {
     public static boolean bombCounter = true;
     public static int hue = 183, thickness = 16, range = 48, bombSeconds = 60, hudX = 8, hudY = 8;
     public static int trackHudX = 8, trackHudY = 50;
+    public static boolean hitRing = true, dmgNumbers = true, comboCounter = true, musicBar = false;
+    public static String musicText = "";
+    public static int musicX = 8, musicY = 94;
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("bomba.properties");
@@ -48,6 +51,13 @@ public final class Config {
             hudY = num(p, "hudY", 8, 0, 5000);
             trackHudX = num(p, "trackHudX", 8, 0, 5000);
             trackHudY = num(p, "trackHudY", 50, 0, 5000);
+            hitRing = bool(p, "hitRing", true);
+            dmgNumbers = bool(p, "dmgNumbers", true);
+            comboCounter = bool(p, "comboCounter", true);
+            musicBar = bool(p, "musicBar", false);
+            musicText = p.getProperty("musicText", "");
+            musicX = num(p, "musicX", 8, 0, 5000);
+            musicY = num(p, "musicY", 94, 0, 5000);
         } catch (Exception ignored) {
         }
     }
@@ -69,6 +79,13 @@ public final class Config {
             p.setProperty("hudY", "" + hudY);
             p.setProperty("trackHudX", "" + trackHudX);
             p.setProperty("trackHudY", "" + trackHudY);
+            p.setProperty("hitRing", "" + hitRing);
+            p.setProperty("dmgNumbers", "" + dmgNumbers);
+            p.setProperty("comboCounter", "" + comboCounter);
+            p.setProperty("musicBar", "" + musicBar);
+            p.setProperty("musicText", musicText);
+            p.setProperty("musicX", "" + musicX);
+            p.setProperty("musicY", "" + musicY);
             p.store(w, "Bomba");
         } catch (Exception ignored) {
         }
