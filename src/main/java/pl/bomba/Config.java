@@ -14,6 +14,7 @@ public final class Config {
     public static int hue = 183, thickness = 16, range = 48, bombSeconds = 60, hudX = 8, hudY = 8;
     public static int trackHudX = 8, trackHudY = 50;
     public static boolean hitRing = true, dmgNumbers = true, comboCounter = true, musicBar = false;
+    public static boolean targetHud = true, killEffect = true, critColors = true, animatedCrosshair = true;
     public static String musicText = "";
     public static int musicX = 8, musicY = 94;
 
@@ -55,6 +56,10 @@ public final class Config {
             dmgNumbers = bool(p, "dmgNumbers", true);
             comboCounter = bool(p, "comboCounter", true);
             musicBar = bool(p, "musicBar", false);
+            targetHud = bool(p, "targetHud", true);
+            killEffect = bool(p, "killEffect", true);
+            critColors = bool(p, "critColors", true);
+            animatedCrosshair = bool(p, "animatedCrosshair", true);
             musicText = p.getProperty("musicText", "");
             musicX = num(p, "musicX", 8, 0, 5000);
             musicY = num(p, "musicY", 94, 0, 5000);
@@ -83,6 +88,10 @@ public final class Config {
             p.setProperty("dmgNumbers", "" + dmgNumbers);
             p.setProperty("comboCounter", "" + comboCounter);
             p.setProperty("musicBar", "" + musicBar);
+            p.setProperty("targetHud", "" + targetHud);
+            p.setProperty("killEffect", "" + killEffect);
+            p.setProperty("critColors", "" + critColors);
+            p.setProperty("animatedCrosshair", "" + animatedCrosshair);
             p.setProperty("musicText", musicText);
             p.setProperty("musicX", "" + musicX);
             p.setProperty("musicY", "" + musicY);
