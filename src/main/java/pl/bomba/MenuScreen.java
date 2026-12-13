@@ -24,7 +24,7 @@ public class MenuScreen extends Screen {
     private static final String[] TABS = {"Gracze", "Wyszukiwarka", "Visuals", "Ustawienia"};
     private static final String[] SUBS = {"Gracze", "Walka", "HUD"};
     private static final String[] TOGGLES = {"Tracery", "Tracery wszystkich", "Ramki graczy", "Nametagi", "Mini HP", "Licznik bomby"};
-    private static final String[] COMBAT_TOGGLES = {"Pierścień trafień", "Liczby obrażeń", "Licznik combo", "Pasek muzyki"};
+        private static final String[] COMBAT_TOGGLES = {"Pierścień trafień", "Liczby obrażeń", "Licznik combo", "Pasek muzyki", "Target HUD", "Efekt zabicia", "Crity na kolorowo", "Animowany celownik"};
     private static final int GRAY = 0xFF8E8E93, WHITE = 0xFFFFFFFF, CARD = 0xFF2C2C2E, HOVER = 0xFF3A3A3C;
 
     private int tab = 0, sub = 0, scroll = 0, dragging = 0;
@@ -90,25 +90,44 @@ public class MenuScreen extends Screen {
 
     // ---------- dane ----------
 
-    private boolean get(int i) {
+       private boolean getCombat(int i) {
         return switch (i) {
-            case 0 -> Config.tracers;
-            case 1 -> Config.tracersAll;
-            case 2 -> Config.boxes;
-            case 3 -> Config.nametags;
-            case 4 -> Config.miniHp;
-            default -> Config.bombCounter;
+            case 0 -> Config.hitRing;
+            case 1 -> Config.dmgNumbers;
+            case 2 -> Config.comboCounter;
+            case 3 -> Config.musicBar;
+            case 4 -> Config.targetHud;
+            case 5 -> Config.killEffect;
+            case 6 -> Config.critColors;
+            default -> Config.animatedCrosshair;
         };
     }
 
-    private void flip(int i) {
+    private void flipCombat(int i) {
         switch (i) {
-            case 0 -> Config.tracers = !Config.tracers;
-            case 1 -> Config.tracersAll = !Config.tracersAll;
-            case 2 -> Config.boxes = !Config.boxes;
-            case 3 -> Config.nametags = !Config.nametags;
-            case 4 -> Config.miniHp = !Config.miniHp;
-            default -> Config.bombCounter = !Config.bombCounter;
+            case 0 -> Config.hitRing = !Config.hitRing;
+            case 1 -> Config.dmgNumbers = !Config.dmgNumbers;
+            case 2 -> Config.comboCounter = !Config.comboCounter;
+            case 3 -> Config.musicBar = !Config.musicBar;
+            case 4 -> Config.targetHud = !Config.targetHud;
+            case 5 -> Config.killEffect = !Config.killEffect;
+            case 6 -> Config.critColors = !Config.critColors;
+            default -> Config.animatedCrosshair = !Config.animatedCrosshair;
+        }
+    }
+        };
+    }
+
+   private void flipCombat(int i) {
+        switch (i) {
+            case 0 -> Config.hitRing = !Config.hitRing;
+            case 1 -> Config.dmgNumbers = !Config.dmgNumbers;
+            case 2 -> Config.comboCounter = !Config.comboCounter;
+            case 3 -> Config.musicBar = !Config.musicBar;
+            case 4 -> Config.targetHud = !Config.targetHud;
+            case 5 -> Config.killEffect = !Config.killEffect;
+            case 6 -> Config.critColors = !Config.critColors;
+            default -> Config.animatedCrosshair = !Config.animatedCrosshair;
         }
     }
 
