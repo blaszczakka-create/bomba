@@ -26,7 +26,10 @@ public class Bomba implements ClientModInitializer {
     public static KeyMapping OPEN;
     public static String bombTarget = null;
     public static long bombEnd = 0;
+    public static String trackTarget = null;
     public static final int HUD_W = 160, HUD_H = 34;
+    public static final int TRACK_W = 170, TRACK_H = 44;
+    private static final String[] ARROWS = {"\u2191", "\u2197", "\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196"};
 
     @Override
     public void onInitializeClient() {
@@ -39,9 +42,15 @@ public class Bomba implements ClientModInitializer {
                 if (mc.screen == null && mc.level != null) mc.setScreen(new MenuScreen());
             }
             if (bombTarget != null && System.currentTimeMillis() > bombEnd + 3000) bombTarget = null;
+            if (trackTarget != null && findPlayer(mc, trackTarget) == null) {
+                // gracz mógł wyjść z zasięgu śledzenia serwera — zostawiamy cel, wróci gdy znów będzie widoczny
+            }
         });
 
-        HudRenderCallback.EVENT.register((g, delta) -> drawBombHud(g, false));
+        HudRenderCallback.EVENT.register((g, delta) -> {
+            drawBombHud(g, false);
+            drawTrackHud(g, false);
+        });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(Bomba::renderWorld);
     }
 
@@ -54,9 +63,25 @@ public class Bomba implements ClientModInitializer {
         }
     }
 
+    public static void setTrack(String name) {
+        trackTarget = (trackTarget != null && trackTarget.equalsIgnoreCase(name)) ? null : name;
+    }
+
     public static int bombLeft() {
         if (bombTarget == null) return 0;
         return Math.max(0, (int) Math.ceil((bombEnd - System.currentTimeMillis()) / 1000.0));
+    }
+
+    private static AbstractClientPlayer findPlayer(Minecraft mc, String name) {
+        if (mc.level == null || name == null) return null;
+        for (AbstractClientPlayer p : mc.level.players()) {
+            if (p.getName().getString().equalsIgnoreCase(name)) return p;
+        }
+        return null;
+    }
+
+    public static String coordsOf(AbstractClientPlayer p) {
+        return String.format("X: %.1f  Y: %.1f  Z: %.1f", p.getX(), p.getY(), p.getZ());
     }
 
     public static void drawBombHud(GuiGraphics g, boolean preview) {
@@ -70,12 +95,8 @@ public class Bomba implements ClientModInitializer {
         int left = preview ? Config.bombSeconds : bombLeft();
         String info = preview ? "12 m" : "nie widać";
         if (!preview) {
-            for (AbstractClientPlayer p : mc.level.players()) {
-                if (p.getName().getString().equalsIgnoreCase(name)) {
-                    info = (int) p.distanceTo(mc.player) + " m";
-                    break;
-                }
-            }
+            AbstractClientPlayer p = findPlayer(mc, name);
+            if (p != null) info = (int) p.distanceTo(mc.player) + " m";
         }
 
         int sw = mc.getWindow().getGuiScaledWidth();
@@ -91,21 +112,67 @@ public class Bomba implements ClientModInitializer {
         g.drawString(mc.font, info, x + HUD_W - 8 - mc.font.width(info), y + 19, 0xFF8E8E93, false);
     }
 
+    public static void drawTrackHud(GuiGraphics g, boolean preview) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!preview) {
+            if (trackTarget == null || mc.level == null || mc.player == null) return;
+            if (mc.screen instanceof MenuScreen || mc.screen instanceof HudEditScreen) return;
+        }
+
+        String name = preview ? "NickGracza" : trackTarget;
+        String coords = preview ? "X: 120.5  Y: 64.0  Z: -30.2" : "poza zasięgiem";
+        String arrow = "?";
+        if (!preview) {
+            AbstractClientPlayer p = findPlayer(mc, name);
+            if (p != null) {
+                coords = coordsOf(p);
+                double dx = p.getX() - mc.player.getX();
+                double dz = p.getZ() - mc.player.getZ();
+                double bearing = Math.toDegrees(Math.atan2(dz, dx)) - 90.0;
+                double rel = bearing - mc.player.getYRot();
+                rel = ((rel % 360) + 360) % 360;
+                int idx = (int) Math.round(rel / 45.0) % 8;
+                arrow = ARROWS[idx];
+            }
+        } else {
+            arrow = ARROWS[0];
+        }
+
+        int sw = mc.getWindow().getGuiScaledWidth();
+        int sh = mc.getWindow().getGuiScaledHeight();
+        int x = Math.max(0, Math.min(sw - TRACK_W, Config.trackHudX));
+        int y = Math.max(0, Math.min(sh - TRACK_H, Config.trackHudY));
+
+        Ui.round(g, x, y, TRACK_W, TRACK_H, 8, 0xD01C1C1E);
+        g.drawString(mc.font, "NAMIERZ", x + 8, y + 6, 0xFF0A84FF, false);
+        g.drawString(mc.font, name, x + 8, y + 19, 0xFFFFFFFF, false);
+        g.drawString(mc.font, coords, x + 8, y + 31, 0xFF8E8E93, false);
+
+        g.pose().pushPose();
+        g.pose().translate(x + TRACK_W - 20f, y + 20f, 0f);
+        g.pose().scale(1.6f, 1.6f, 1f);
+        g.drawString(mc.font, arrow, -mc.font.width(arrow) / 2, -4, 0xFF30D158, false);
+        g.pose().popPose();
+    }
+
     // ---------- rysowanie w świecie ----------
 
     private static void renderWorld(WorldRenderContext ctx) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        if (!Config.tracers && !Config.boxes && !Config.nametags && !Config.miniHp) return;
+        if (!Config.tracers && !Config.boxes && !Config.nametags && !Config.miniHp && trackTarget == null) return;
 
         Vec3 cam = ctx.camera().getPosition();
         PoseStack pose = ctx.matrixStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         int color = 0xFF000000 | Mth.hsvToRgb(Config.hue / 360f, 0.9f, 1f);
+        int trackColor = 0xFF30D158;
 
         for (AbstractClientPlayer p : mc.level.players()) {
             if (p == mc.player) continue;
-            boolean targeted = Config.tracersAll || p.getName().getString().equalsIgnoreCase(bombTarget);
+            String pname = p.getName().getString();
+            boolean isTrack = trackTarget != null && pname.equalsIgnoreCase(trackTarget);
+            boolean targeted = Config.tracersAll || pname.equalsIgnoreCase(bombTarget) || isTrack;
             double dist = p.distanceTo(mc.player);
             if (!targeted && dist > Config.range) continue;
 
@@ -114,11 +181,13 @@ public class Bomba implements ClientModInitializer {
             double ez = p.getZ() - cam.z;
             float h = p.getBbHeight();
 
-            if (Config.tracers && (Config.tracersAll || dist <= Config.range)) {
+            if (isTrack) {
+                drawLine(pose, buffers, 0, -mc.player.getEyeHeight(), 0, ex, ey + h * 0.5, ez, trackColor);
+            } else if (Config.tracers && (Config.tracersAll || dist <= Config.range)) {
                 drawLine(pose, buffers, 0, -mc.player.getEyeHeight(), 0, ex, ey + h * 0.5, ez, color);
             }
-            if (Config.boxes) drawBox(pose, buffers, ex - 0.3, ey, ez - 0.3, ex + 0.3, ey + h, ez + 0.3, color);
-            if (Config.nametags || Config.miniHp) drawLabel(mc, p, ex, ey + h + 0.3, ez);
+            if (Config.boxes && dist <= Config.range) drawBox(pose, buffers, ex - 0.3, ey, ez - 0.3, ex + 0.3, ey + h, ez + 0.3, color);
+            if ((Config.nametags || Config.miniHp) && dist <= Config.range) drawLabel(mc, p, ex, ey + h + 0.3, ez);
         }
         buffers.endBatch();
     }
