@@ -52,7 +52,7 @@ public class Bomba implements ClientModInitializer {
             drawTrackHud(g, false);
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(Bomba::renderWorld);
-    }
+    }        CombatFx.init();
 
     public static void setBomb(String name) {
         if (bombTarget != null && bombTarget.equalsIgnoreCase(name)) {
