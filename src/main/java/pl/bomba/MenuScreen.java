@@ -24,11 +24,12 @@ public class MenuScreen extends Screen {
     private static final String[] TABS = {"Gracze", "Wyszukiwarka", "Visuals", "Ustawienia"};
     private static final String[] SUBS = {"Gracze", "Walka", "HUD"};
     private static final String[] TOGGLES = {"Tracery", "Tracery wszystkich", "Ramki graczy", "Nametagi", "Mini HP", "Licznik bomby"};
+    private static final String[] COMBAT_TOGGLES = {"Pierścień trafień", "Liczby obrażeń", "Licznik combo", "Pasek muzyki"};
     private static final int GRAY = 0xFF8E8E93, WHITE = 0xFFFFFFFF, CARD = 0xFF2C2C2E, HOVER = 0xFF3A3A3C;
 
     private int tab = 0, sub = 0, scroll = 0, dragging = 0;
     private String result = null;
-    private EditBox filterBox, nickBox;
+    private EditBox filterBox, nickBox, musicBox;
 
     public MenuScreen() {
         super(Component.literal("BombaMod"));
@@ -62,14 +63,28 @@ public class MenuScreen extends Screen {
         nickBox.setHint(Component.literal("Wpisz dowolny nick, np. ziomekjanek300"));
         addWidget(nickBox);
 
+        musicBox = new EditBox(font, x + 22, y + 207, 296, 10, Component.literal("Utwor"));
+        musicBox.setBordered(false);
+        musicBox.setMaxLength(48);
+        musicBox.setHint(Component.literal("Nazwa utworu – wykonawca"));
+        musicBox.setValue(Config.musicText);
+        musicBox.setResponder(s -> {
+            Config.musicText = s;
+            Config.save();
+        });
+        addWidget(musicBox);
+
         updateFocus();
     }
 
     private void updateFocus() {
         filterBox.visible = tab == 0;
         nickBox.visible = tab == 1;
+        musicBox.visible = tab == 2 && sub == 1;
+        musicBox.active = musicBox.visible;
         if (tab == 0) setFocused(filterBox);
         else if (tab == 1) setFocused(nickBox);
+        else if (musicBox.visible) setFocused(musicBox);
         else setFocused(null);
     }
 
@@ -94,6 +109,24 @@ public class MenuScreen extends Screen {
             case 3 -> Config.nametags = !Config.nametags;
             case 4 -> Config.miniHp = !Config.miniHp;
             default -> Config.bombCounter = !Config.bombCounter;
+        }
+    }
+
+    private boolean getCombat(int i) {
+        return switch (i) {
+            case 0 -> Config.hitRing;
+            case 1 -> Config.dmgNumbers;
+            case 2 -> Config.comboCounter;
+            default -> Config.musicBar;
+        };
+    }
+
+    private void flipCombat(int i) {
+        switch (i) {
+            case 0 -> Config.hitRing = !Config.hitRing;
+            case 1 -> Config.dmgNumbers = !Config.dmgNumbers;
+            case 2 -> Config.comboCounter = !Config.comboCounter;
+            default -> Config.musicBar = !Config.musicBar;
         }
     }
 
@@ -249,7 +282,6 @@ public class MenuScreen extends Screen {
 
         Ui.round(g, x, y, W, H, 16, 0xF01C1C1E);
 
-        // nagłówek
         Ui.round(g, x + 14, y + 10, 26, 26, 8, 0xFFFF9F0A);
         Ui.round(g, x + 19, y + 18, 14, 14, 7, WHITE);
         g.fill(x + 28, y + 14, x + 31, y + 19, WHITE);
@@ -258,7 +290,6 @@ public class MenuScreen extends Screen {
         Ui.round(g, x + W - 36, y + 12, 22, 22, 11, 0xFF3A3A3C);
         ctext(g, "×", x + W - 25, y + 19, WHITE);
 
-        // kafelki
         card(g, x + 14, y + 44, 0xFF0A84FF, "ONLINE", String.valueOf(online()), "graczy");
         if (Bomba.bombTarget == null) {
             card(g, x + 121, y + 44, 0xFFFF9F0A, "BOMBA", "—", "Wybierz cel");
@@ -271,7 +302,6 @@ public class MenuScreen extends Screen {
             card(g, x + 228, y + 44, 0xFF30D158, "NAMIERZ", "📍", Bomba.trackTarget);
         }
 
-        // zakładki
         int tw = 78;
         Ui.round(g, x + 14, y + 98, 312, 20, 10, CARD);
         for (int i = 0; i < 4; i++) {
@@ -281,7 +311,7 @@ public class MenuScreen extends Screen {
 
         if (tab == 0) renderPlayers(g, mx, my, delta, mc, x, y);
         else if (tab == 1) renderSearch(g, mx, my, delta, x, y);
-        else if (tab == 2) renderVisuals(g, mx, my, x, y);
+        else if (tab == 2) renderVisuals(g, mx, my, delta, x, y);
         else renderSettings(g, x, y);
     }
 
@@ -320,7 +350,7 @@ public class MenuScreen extends Screen {
         }
     }
 
-    private void renderVisuals(GuiGraphics g, int mx, int my, int x, int y) {
+    private void renderVisuals(GuiGraphics g, int mx, int my, float delta, int x, int y) {
         for (int i = 0; i < 3; i++) {
             Ui.round(g, x + 14 + i * 106, y + 126, 100, 18, 9, sub == i ? 0xFF0A84FF : CARD);
             ctext(g, SUBS[i], x + 14 + i * 106 + 50, y + 131, sub == i ? WHITE : GRAY);
@@ -334,7 +364,12 @@ public class MenuScreen extends Screen {
             slider(g, y + 250, "Grubość tracerów", (Config.thickness / 10) + "." + (Config.thickness % 10) + " px",
                     (Config.thickness - 10) / 30.0, false, 0);
         } else if (sub == 1) {
-            ctext(g, "Opcje walki — wkrótce.", x + W / 2, y + 190, GRAY);
+            for (int i = 0; i < 4; i++) {
+                toggle(g, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 23, COMBAT_TOGGLES[i], getCombat(i));
+            }
+            Ui.round(g, x + 14, y + 200, 312, 18, 9, CARD);
+            musicBox.render(g, mx, my, delta);
+            text(g, "Pasek muzyki jest tylko dekoracją ekranu.", x + 16, y + 226, GRAY);
         } else {
             toggle(g, x + 14, y + 150, "Licznik bomby", Config.bombCounter);
             Ui.round(g, x + 14, y + 176, 312, 20, 8, CARD);
@@ -420,6 +455,7 @@ public class MenuScreen extends Screen {
         } else if (tab == 2) {
             if (in(mx, my, x + 14, y + 126, 312, 18)) {
                 sub = Mth.clamp((int) ((mx - x - 14) / 106), 0, 2);
+                updateFocus();
                 return true;
             }
             if (sub == 0) {
@@ -439,6 +475,14 @@ public class MenuScreen extends Screen {
                     dragging = 2;
                     drag(mx);
                     return true;
+                }
+            } else if (sub == 1) {
+                for (int i = 0; i < 4; i++) {
+                    if (in(mx, my, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 23, 154, 20)) {
+                        flipCombat(i);
+                        Config.save();
+                        return true;
+                    }
                 }
             } else if (sub == 2) {
                 if (in(mx, my, x + 14, y + 150, 154, 20)) {
