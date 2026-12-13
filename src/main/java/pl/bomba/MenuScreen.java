@@ -119,7 +119,6 @@ public class MenuScreen extends Screen {
         for (AbstractClientPlayer p : mc.level.players()) {
             if (p == mc.player) continue;
             if (p.distanceTo(mc.player) > Config.range) continue;
-            if (!mc.player.hasLineOfSight(p)) continue;
             if (!f.isEmpty() && !p.getName().getString().toLowerCase().contains(f)) continue;
             out.add(p);
         }
@@ -136,6 +135,10 @@ public class MenuScreen extends Screen {
     }
 
     private String statusFor(String name) {
+        if (Bomba.trackTarget != null && Bomba.trackTarget.equalsIgnoreCase(name)) {
+            AbstractClientPlayer p = find(name);
+            if (p != null) return Bomba.coordsOf(p);
+        }
         AbstractClientPlayer p = find(name);
         Minecraft mc = Minecraft.getInstance();
         if (p == null || mc.player == null) return "poza zasięgiem";
@@ -144,6 +147,10 @@ public class MenuScreen extends Screen {
 
     private boolean isTarget(String name) {
         return Bomba.bombTarget != null && Bomba.bombTarget.equalsIgnoreCase(name);
+    }
+
+    private boolean isTracked(String name) {
+        return Bomba.trackTarget != null && Bomba.trackTarget.equalsIgnoreCase(name);
     }
 
     // ---------- rysowanie: pomocnicze ----------
@@ -180,11 +187,16 @@ public class MenuScreen extends Screen {
         text(g, font.plainSubstrByWidth(sub, 82), cx + 8, cy + 35, GRAY);
     }
 
-    private void row(GuiGraphics g, int rx, int ry, String name, PlayerSkin skin, String status, boolean selected, int mx, int my) {
+    private void row(GuiGraphics g, int rx, int ry, String name, PlayerSkin skin, String status, boolean selected, boolean tracked, int mx, int my) {
         if (in(mx, my, rx, ry, 312, 24)) Ui.round(g, rx, ry, 312, 24, 8, HOVER);
         PlayerFaceRenderer.draw(g, skin, rx + 6, ry + 4, 16);
         text(g, name, rx + 28, ry + 4, WHITE);
-        text(g, status, rx + 28, ry + 14, GRAY);
+        text(g, status, rx + 28, ry + 14, tracked ? 0xFF30D158 : GRAY);
+
+        int tx = rx + 228, ty = ry + 4;
+        Ui.round(g, tx, ty, 20, 16, 8, tracked ? 0xFF30D158 : 0xFF48484A);
+        ctext(g, "\uD83D\uDCCD", tx + 10, ty + 3, WHITE);
+
         int bx = rx + 252, by = ry + 4;
         Ui.round(g, bx, by, 52, 16, 8, selected ? 0xFFFF9F0A : 0xFFFF453A);
         ctext(g, selected ? "ANULUJ" : "BOMBA", bx + 26, by + 4, WHITE);
@@ -253,7 +265,11 @@ public class MenuScreen extends Screen {
         } else {
             card(g, x + 121, y + 44, 0xFFFF9F0A, "BOMBA", Bomba.bombLeft() + "s", Bomba.bombTarget);
         }
-        card(g, x + 228, y + 44, 0xFF30D158, "ZASIĘG", String.valueOf(Config.range), "bloków • linia wzroku");
+        if (Bomba.trackTarget == null) {
+            card(g, x + 228, y + 44, 0xFF30D158, "NAMIERZ", "—", "Zasięg: " + Config.range);
+        } else {
+            card(g, x + 228, y + 44, 0xFF30D158, "NAMIERZ", "📍", Bomba.trackTarget);
+        }
 
         // zakładki
         int tw = 78;
@@ -279,12 +295,12 @@ public class MenuScreen extends Screen {
         int ly = y + 150;
 
         if (list.isEmpty()) {
-            ctext(g, "Brak graczy w zasięgu i linii wzroku", x + W / 2, ly + 50, GRAY);
+            ctext(g, "Brak graczy w zasięgu", x + W / 2, ly + 50, GRAY);
         }
         for (int i = 0; i < 5 && scroll + i < list.size(); i++) {
             AbstractClientPlayer p = list.get(scroll + i);
             String name = p.getName().getString();
-            row(g, x + 14, ly + i * 24, name, p.getSkin(), (int) p.distanceTo(mc.player) + " m • w zasięgu", isTarget(name), mx, my);
+            row(g, x + 14, ly + i * 24, name, p.getSkin(), statusFor(name), isTarget(name), isTracked(name), mx, my);
         }
         if (list.size() > 5) {
             int th = Math.max(12, 120 * 5 / list.size());
@@ -300,7 +316,7 @@ public class MenuScreen extends Screen {
         if (result == null) {
             ctext(g, "Wpisz nick i naciśnij Enter.", x + W / 2, y + 176, GRAY);
         } else {
-            row(g, x + 14, y + 168, result, skinFor(result), statusFor(result), isTarget(result), mx, my);
+            row(g, x + 14, y + 168, result, skinFor(result), statusFor(result), isTarget(result), isTracked(result), mx, my);
         }
     }
 
@@ -346,7 +362,7 @@ public class MenuScreen extends Screen {
         Ui.round(g, x + 260, y + 208, 56, 18, 9, 0xFF0A84FF);
         ctext(g, "Edytuj", x + 288, y + 213, WHITE);
 
-        text(g, "Panel: gracze tylko w linii wzroku", x + 16, y + 238, GRAY);
+        text(g, "📍 Namierz pokazuje koordynaty i kierunek", x + 16, y + 238, GRAY);
         text(g, "Klawisz zmienisz w Opcje → Sterowanie", x + 16, y + 250, GRAY);
     }
 
@@ -380,15 +396,26 @@ public class MenuScreen extends Screen {
             List<AbstractClientPlayer> list = nearby();
             for (int i = 0; i < 5 && scroll + i < list.size(); i++) {
                 int ry = y + 150 + i * 24;
+                String name = list.get(scroll + i).getName().getString();
+                if (in(mx, my, x + 242, ry + 4, 20, 16)) {
+                    Bomba.setTrack(name);
+                    return true;
+                }
                 if (in(mx, my, x + 266, ry + 4, 52, 16)) {
-                    Bomba.setBomb(list.get(scroll + i).getName().getString());
+                    Bomba.setBomb(name);
                     return true;
                 }
             }
         } else if (tab == 1) {
-            if (result != null && in(mx, my, x + 266, y + 172, 52, 16)) {
-                Bomba.setBomb(result);
-                return true;
+            if (result != null) {
+                if (in(mx, my, x + 242, y + 172, 20, 16)) {
+                    Bomba.setTrack(result);
+                    return true;
+                }
+                if (in(mx, my, x + 266, y + 172, 52, 16)) {
+                    Bomba.setBomb(result);
+                    return true;
+                }
             }
         } else if (tab == 2) {
             if (in(mx, my, x + 14, y + 126, 312, 18)) {
@@ -432,7 +459,7 @@ public class MenuScreen extends Screen {
                 return true;
             }
             if (in(mx, my, x + 298, r1 + 4, 18, 18)) {
-                Config.range = Math.min(128, Config.range + 8);
+                Config.range = Math.min(256, Config.range + 8);
                 Config.save();
                 return true;
             }
