@@ -42,9 +42,6 @@ public class Bomba implements ClientModInitializer {
                 if (mc.screen == null && mc.level != null) mc.setScreen(new MenuScreen());
             }
             if (bombTarget != null && System.currentTimeMillis() > bombEnd + 3000) bombTarget = null;
-            if (trackTarget != null && findPlayer(mc, trackTarget) == null) {
-                // gracz mógł wyjść z zasięgu śledzenia serwera — zostawiamy cel, wróci gdy znów będzie widoczny
-            }
         });
 
         HudRenderCallback.EVENT.register((g, delta) -> {
@@ -52,7 +49,8 @@ public class Bomba implements ClientModInitializer {
             drawTrackHud(g, false);
         });
         WorldRenderEvents.AFTER_TRANSLUCENT.register(Bomba::renderWorld);
-    }        CombatFx.init();
+        CombatFx.init();
+    }
 
     public static void setBomb(String name) {
         if (bombTarget != null && bombTarget.equalsIgnoreCase(name)) {
@@ -121,7 +119,7 @@ public class Bomba implements ClientModInitializer {
 
         String name = preview ? "NickGracza" : trackTarget;
         String coords = preview ? "X: 120.5  Y: 64.0  Z: -30.2" : "poza zasięgiem";
-        String arrow = "?";
+        String arrow = ARROWS[0];
         if (!preview) {
             AbstractClientPlayer p = findPlayer(mc, name);
             if (p != null) {
@@ -134,8 +132,6 @@ public class Bomba implements ClientModInitializer {
                 int idx = (int) Math.round(rel / 45.0) % 8;
                 arrow = ARROWS[idx];
             }
-        } else {
-            arrow = ARROWS[0];
         }
 
         int sw = mc.getWindow().getGuiScaledWidth();
@@ -200,57 +196,4 @@ public class Bomba implements ClientModInitializer {
         buf.addVertex(mat, (float) ex, (float) ey, (float) ez).setColor(r, g, b, a).setNormal(0, 1, 0);
     }
 
-    private static void drawBox(PoseStack pose, MultiBufferSource buffers, double x1, double y1, double z1, double x2, double y2, double z2, int color) {
-        var buf = buffers.getBuffer(RenderType.lines());
-        Matrix4f mat = pose.last().pose();
-        float a = ((color >> 24) & 0xFF) / 255f, r = ((color >> 16) & 0xFF) / 255f, g = ((color >> 8) & 0xFF) / 255f, b = (color & 0xFF) / 255f;
-        double[][] edges = {
-                {x1, y1, z1, x2, y1, z1}, {x2, y1, z1, x2, y1, z2}, {x2, y1, z2, x1, y1, z2}, {x1, y1, z2, x1, y1, z1},
-                {x1, y2, z1, x2, y2, z1}, {x2, y2, z1, x2, y2, z2}, {x2, y2, z2, x1, y2, z2}, {x1, y2, z2, x1, y2, z1},
-                {x1, y1, z1, x1, y2, z1}, {x2, y1, z1, x2, y2, z1}, {x2, y1, z2, x2, y2, z2}, {x1, y1, z2, x1, y2, z2}
-        };
-        for (double[] e : edges) {
-            buf.addVertex(mat, (float) e[0], (float) e[1], (float) e[2]).setColor(r, g, b, a).setNormal(0, 1, 0);
-            buf.addVertex(mat, (float) e[3], (float) e[4], (float) e[5]).setColor(r, g, b, a).setNormal(0, 1, 0);
-        }
-    }
-
-    private static void drawLabel(Minecraft mc, AbstractClientPlayer p, double x, double y, double z) {
-        StringBuilder line = new StringBuilder();
-        if (Config.nametags) {
-            line.append(p.getName().getString());
-            ItemStack main = p.getMainHandItem();
-            if (!main.isEmpty()) line.append(" §7[§f").append(main.getHoverName().getString()).append("§7]");
-        }
-        if (Config.miniHp) {
-            if (!line.isEmpty()) line.append("  ");
-            line.append("§c").append((int) Math.ceil(p.getHealth())).append("♥");
-        }
-        if (Config.nametags) {
-            StringBuilder armor = new StringBuilder();
-            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                ItemStack it = p.getItemBySlot(slot);
-                if (!it.isEmpty()) armor.append(it.getHoverName().getString().charAt(0));
-            }
-            if (!armor.isEmpty()) {
-                if (!line.isEmpty()) line.append("  ");
-                line.append("§8[§7").append(armor).append("§8]");
-            }
-        }
-        if (line.isEmpty()) return;
-
-        Component text = Component.literal(line.toString());
-        PoseStack lp = new PoseStack();
-        lp.pushPose();
-        lp.translate(x, y, z);
-        lp.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
-        lp.scale(-0.025f, -0.025f, 0.025f);
-        Matrix4f mat = lp.last().pose();
-        int w = mc.font.width(text);
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        mc.font.drawInBatch(text, -w / 2f, 0, 0xFFFFFFFF, false, mat, buffers,
-                net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0x60000000, 0xF000F0);
-        buffers.endBatch();
-        lp.popPose();
-    }
-}
+    private static void drawBox(PoseStack pose, MultiBufferSource buffers, double x1, double y1, double z1, double
