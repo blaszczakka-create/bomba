@@ -12,6 +12,7 @@ public final class Config {
     public static boolean tracers = false, tracersAll = false, boxes = false, nametags = false, miniHp = false;
     public static boolean bombCounter = true;
     public static int hue = 183, thickness = 16, range = 48, bombSeconds = 60, hudX = 8, hudY = 8;
+    public static int trackHudX = 8, trackHudY = 50;
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("bomba.properties");
@@ -41,10 +42,12 @@ public final class Config {
             bombCounter = bool(p, "bombCounter", true);
             hue = num(p, "hue", 183, 0, 360);
             thickness = num(p, "thickness", 16, 10, 40);
-            range = num(p, "range", 48, 16, 128);
+            range = num(p, "range", 48, 16, 256);
             bombSeconds = num(p, "bombSeconds", 60, 10, 300);
             hudX = num(p, "hudX", 8, 0, 5000);
             hudY = num(p, "hudY", 8, 0, 5000);
+            trackHudX = num(p, "trackHudX", 8, 0, 5000);
+            trackHudY = num(p, "trackHudY", 50, 0, 5000);
         } catch (Exception ignored) {
         }
     }
@@ -64,6 +67,8 @@ public final class Config {
             p.setProperty("bombSeconds", "" + bombSeconds);
             p.setProperty("hudX", "" + hudX);
             p.setProperty("hudY", "" + hudY);
+            p.setProperty("trackHudX", "" + trackHudX);
+            p.setProperty("trackHudY", "" + trackHudY);
             p.store(w, "Bomba");
         } catch (Exception ignored) {
         }
