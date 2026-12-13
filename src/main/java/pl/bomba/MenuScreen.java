@@ -24,7 +24,7 @@ public class MenuScreen extends Screen {
     private static final String[] TABS = {"Gracze", "Wyszukiwarka", "Visuals", "Ustawienia"};
     private static final String[] SUBS = {"Gracze", "Walka", "HUD"};
     private static final String[] TOGGLES = {"Tracery", "Tracery wszystkich", "Ramki graczy", "Nametagi", "Mini HP", "Licznik bomby"};
-        private static final String[] COMBAT_TOGGLES = {"Pierścień trafień", "Liczby obrażeń", "Licznik combo", "Pasek muzyki", "Target HUD", "Efekt zabicia", "Crity na kolorowo", "Animowany celownik"};
+    private static final String[] COMBAT_TOGGLES = {"Pierścień trafień", "Liczby obrażeń", "Licznik combo", "Pasek muzyki", "Target HUD", "Efekt zabicia", "Crity na kolorowo", "Animowany celownik"};
     private static final int GRAY = 0xFF8E8E93, WHITE = 0xFFFFFFFF, CARD = 0xFF2C2C2E, HOVER = 0xFF3A3A3C;
 
     private int tab = 0, sub = 0, scroll = 0, dragging = 0;
@@ -63,7 +63,7 @@ public class MenuScreen extends Screen {
         nickBox.setHint(Component.literal("Wpisz dowolny nick, np. ziomekjanek300"));
         addWidget(nickBox);
 
-        musicBox = new EditBox(font, x + 22, y + 207, 296, 10, Component.literal("Utwor"));
+        musicBox = new EditBox(font, x + 22, y + 245, 296, 10, Component.literal("Utwor"));
         musicBox.setBordered(false);
         musicBox.setMaxLength(48);
         musicBox.setHint(Component.literal("Nazwa utworu – wykonawca"));
@@ -90,7 +90,29 @@ public class MenuScreen extends Screen {
 
     // ---------- dane ----------
 
-       private boolean getCombat(int i) {
+    private boolean get(int i) {
+        return switch (i) {
+            case 0 -> Config.tracers;
+            case 1 -> Config.tracersAll;
+            case 2 -> Config.boxes;
+            case 3 -> Config.nametags;
+            case 4 -> Config.miniHp;
+            default -> Config.bombCounter;
+        };
+    }
+
+    private void flip(int i) {
+        switch (i) {
+            case 0 -> Config.tracers = !Config.tracers;
+            case 1 -> Config.tracersAll = !Config.tracersAll;
+            case 2 -> Config.boxes = !Config.boxes;
+            case 3 -> Config.nametags = !Config.nametags;
+            case 4 -> Config.miniHp = !Config.miniHp;
+            default -> Config.bombCounter = !Config.bombCounter;
+        }
+    }
+
+    private boolean getCombat(int i) {
         return switch (i) {
             case 0 -> Config.hitRing;
             case 1 -> Config.dmgNumbers;
@@ -113,39 +135,6 @@ public class MenuScreen extends Screen {
             case 5 -> Config.killEffect = !Config.killEffect;
             case 6 -> Config.critColors = !Config.critColors;
             default -> Config.animatedCrosshair = !Config.animatedCrosshair;
-        }
-    }
-        };
-    }
-
-   private void flipCombat(int i) {
-        switch (i) {
-            case 0 -> Config.hitRing = !Config.hitRing;
-            case 1 -> Config.dmgNumbers = !Config.dmgNumbers;
-            case 2 -> Config.comboCounter = !Config.comboCounter;
-            case 3 -> Config.musicBar = !Config.musicBar;
-            case 4 -> Config.targetHud = !Config.targetHud;
-            case 5 -> Config.killEffect = !Config.killEffect;
-            case 6 -> Config.critColors = !Config.critColors;
-            default -> Config.animatedCrosshair = !Config.animatedCrosshair;
-        }
-    }
-
-    private boolean getCombat(int i) {
-        return switch (i) {
-            case 0 -> Config.hitRing;
-            case 1 -> Config.dmgNumbers;
-            case 2 -> Config.comboCounter;
-            default -> Config.musicBar;
-        };
-    }
-
-    private void flipCombat(int i) {
-        switch (i) {
-            case 0 -> Config.hitRing = !Config.hitRing;
-            case 1 -> Config.dmgNumbers = !Config.dmgNumbers;
-            case 2 -> Config.comboCounter = !Config.comboCounter;
-            default -> Config.musicBar = !Config.musicBar;
         }
     }
 
@@ -383,12 +372,12 @@ public class MenuScreen extends Screen {
             slider(g, y + 250, "Grubość tracerów", (Config.thickness / 10) + "." + (Config.thickness % 10) + " px",
                     (Config.thickness - 10) / 30.0, false, 0);
         } else if (sub == 1) {
-            for (int i = 0; i < 4; i++) {
-                toggle(g, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 23, COMBAT_TOGGLES[i], getCombat(i));
+            for (int i = 0; i < 8; i++) {
+                toggle(g, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 22, COMBAT_TOGGLES[i], getCombat(i));
             }
-            Ui.round(g, x + 14, y + 200, 312, 18, 9, CARD);
+            Ui.round(g, x + 14, y + 238, 312, 18, 9, CARD);
             musicBox.render(g, mx, my, delta);
-            text(g, "Pasek muzyki jest tylko dekoracją ekranu.", x + 16, y + 226, GRAY);
+            text(g, "Pasek muzyki jest tylko dekoracją ekranu.", x + 16, y + 264, GRAY);
         } else {
             toggle(g, x + 14, y + 150, "Licznik bomby", Config.bombCounter);
             Ui.round(g, x + 14, y + 176, 312, 20, 8, CARD);
@@ -496,8 +485,8 @@ public class MenuScreen extends Screen {
                     return true;
                 }
             } else if (sub == 1) {
-                for (int i = 0; i < 4; i++) {
-                    if (in(mx, my, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 23, 154, 20)) {
+                for (int i = 0; i < 8; i++) {
+                    if (in(mx, my, x + 14 + (i % 2) * 158, y + 150 + (i / 2) * 22, 154, 20)) {
                         flipCombat(i);
                         Config.save();
                         return true;
