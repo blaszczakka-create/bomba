@@ -9,23 +9,32 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 public final class CombatFx {
     private record Ring(long start, int color) {}
-    private record DmgPopup(long start, float amount) {}
+    private record DmgPopup(long start, float amount, boolean crit) {}
+    private record KillPopup(long start, String name) {}
+    private record Watch(LivingEntity entity, String name, long time) {}
 
     private static Ring ring = null;
+    private static long crosshairPulse = 0;
     private static float lastHealth = 20f;
     private static long hurtFlashStart = 0;
     private static LivingEntity pendingTarget = null;
     private static float pendingHealthBefore = 0;
     private static int pendingTicks = 0;
+    private static boolean pendingCrit = false;
     private static int combo = 0;
     private static long comboLastHit = 0;
     private static final List<DmgPopup> popups = new ArrayList<>();
+    private static final List<KillPopup> kills = new ArrayList<>();
+    private static final List<Watch> watched = new ArrayList<>();
 
     private CombatFx() {
     }
@@ -41,14 +50,22 @@ public final class CombatFx {
 
     private static void onAttack(Entity entity) {
         if (!(entity instanceof LivingEntity target)) return;
+        Minecraft mc = Minecraft.getInstance();
+        boolean crit = mc.player != null && mc.player.fallDistance > 0.0f && !mc.player.onGround();
+
         if (Config.hitRing) {
             int color = target instanceof Player ? 0xFFFF453A : 0xFFFFD60A;
             ring = new Ring(System.currentTimeMillis(), color);
         }
+        if (Config.animatedCrosshair) crosshairPulse = System.currentTimeMillis();
         if (Config.dmgNumbers) {
             pendingTarget = target;
             pendingHealthBefore = target.getHealth();
             pendingTicks = 3;
+            pendingCrit = crit;
+        }
+        if (Config.killEffect) {
+            watched.add(new Watch(target, target.getName().getString(), System.currentTimeMillis()));
         }
         long now = System.currentTimeMillis();
         combo = (now - comboLastHit < 2500) ? combo + 1 : 1;
@@ -65,12 +82,25 @@ public final class CombatFx {
             pendingTicks--;
             if (pendingTicks == 0) {
                 float dealt = pendingHealthBefore - pendingTarget.getHealth();
-                if (dealt > 0.05f) popups.add(new DmgPopup(System.currentTimeMillis(), dealt));
+                if (dealt > 0.05f) popups.add(new DmgPopup(System.currentTimeMillis(), dealt, pendingCrit));
                 pendingTarget = null;
             }
         }
         popups.removeIf(p -> System.currentTimeMillis() - p.start() > 900);
+        kills.removeIf(k -> System.currentTimeMillis() - k.start() > 1500);
         if (combo > 0 && System.currentTimeMillis() - comboLastHit > 2500) combo = 0;
+
+        long now = System.currentTimeMillis();
+        Iterator<Watch> it = watched.iterator();
+        while (it.hasNext()) {
+            Watch w = it.next();
+            if (w.entity().isRemoved()) {
+                kills.add(new KillPopup(now, w.name()));
+                it.remove();
+            } else if (now - w.time() > 5000) {
+                it.remove();
+            }
+        }
     }
 
     private static void render(GuiGraphics g) {
@@ -79,6 +109,8 @@ public final class CombatFx {
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
         int cx = sw / 2, cy = sh / 2;
+
+        if (Config.targetHud) renderTargetHud(g, mc, cx, cy, sh);
 
         if (Config.hitRing && ring != null) {
             long t = System.currentTimeMillis() - ring.start();
@@ -91,6 +123,21 @@ public final class CombatFx {
             }
         }
 
+        if (Config.animatedCrosshair && crosshairPulse != 0) {
+            long t = System.currentTimeMillis() - crosshairPulse;
+            if (t > 200) crosshairPulse = 0;
+            else {
+                float p = t / 200f;
+                int size = (int) (6 + (1 - Math.abs(p - 0.5f) * 2) * 6);
+                int alpha = (int) (220 * (1 - p));
+                int c = (alpha << 24) | 0xFFFFFF;
+                g.fill(cx - size, cy - 1, cx - size + 3, cy + 1, c);
+                g.fill(cx + size - 3, cy - 1, cx + size, cy + 1, c);
+                g.fill(cx - 1, cy - size, cx + 1, cy - size + 3, c);
+                g.fill(cx - 1, cy + size - 3, cx + 1, cy + size, c);
+            }
+        }
+
         if (Config.dmgNumbers) {
             for (DmgPopup p : popups) {
                 long t = System.currentTimeMillis() - p.start();
@@ -98,8 +145,32 @@ public final class CombatFx {
                 int y = cy - 20 - (int) (prog * 20);
                 int alpha = (int) (255 * (1 - prog));
                 String txt = "-" + String.format("%.1f", p.amount());
-                int color = (alpha << 24) | 0xFF453A;
-                g.drawString(mc.font, txt, cx - mc.font.width(txt) / 2 + 20, y, color, false);
+                int base = p.crit() && Config.critColors ? 0xFFFF9F0A : 0xFFFF453A;
+                int color = (alpha << 24) | (base & 0xFFFFFF);
+                if (p.crit() && Config.critColors) {
+                    g.pose().pushPose();
+                    g.pose().translate(cx + 20f, y, 0f);
+                    g.pose().scale(1.3f, 1.3f, 1f);
+                    g.drawString(mc.font, txt, -mc.font.width(txt) / 2, 0, color, false);
+                    g.pose().popPose();
+                } else {
+                    g.drawString(mc.font, txt, cx - mc.font.width(txt) / 2 + 20, y, color, false);
+                }
+            }
+        }
+
+        if (Config.killEffect) {
+            for (int i = 0; i < kills.size(); i++) {
+                KillPopup k = kills.get(i);
+                long t = System.currentTimeMillis() - k.start();
+                float prog = t / 1500f;
+                int alpha = (int) (255 * (1 - prog));
+                String txt = "\u2620 Zabito: " + k.name();
+                int y = cy + 48 + i * 12;
+                g.pose().pushPose();
+                g.pose().translate(cx, y, 0f);
+                g.drawString(mc.font, txt, -mc.font.width(txt) / 2, 0, (alpha << 24) | 0xFFFFFF, false);
+                g.pose().popPose();
             }
         }
 
@@ -119,6 +190,23 @@ public final class CombatFx {
         }
 
         if (Config.musicBar) renderMusic(g, mc, sw, sh);
+    }
+
+    private static void renderTargetHud(GuiGraphics g, Minecraft mc, int cx, int cy, int sh) {
+        HitResult hit = mc.hitResult;
+        if (!(hit instanceof EntityHitResult eh)) return;
+        if (!(eh.getEntity() instanceof LivingEntity target) || target == mc.player) return;
+
+        String name = target.getName().getString();
+        float pct = Math.max(0f, Math.min(1f, target.getHealth() / Math.max(1f, target.getMaxHealth())));
+        int w = 120, barW = 104;
+        int x = cx - w / 2, y = cy - 42;
+
+        Ui.round(g, x, y, w, 26, 8, 0xC01C1C1E);
+        g.drawString(mc.font, mc.font.plainSubstrByWidth(name, w - 16), x + 8, y + 5, 0xFFFFFFFF, false);
+        Ui.round(g, x + 8, y + 16, barW, 4, 2, 0xFF48484A);
+        int fw = (int) (barW * pct);
+        if (fw > 0) Ui.round(g, x + 8, y + 16, fw, 4, 2, pct > 0.5f ? 0xFF34C759 : pct > 0.2f ? 0xFFFF9F0A : 0xFFFF453A);
     }
 
     private static void drawRing(GuiGraphics g, int cx, int cy, int r, int color) {
